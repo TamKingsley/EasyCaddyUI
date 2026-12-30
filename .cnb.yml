@@ -1,0 +1,51 @@
+# CNB is the source of truth. GitHub is a one-way mirror and the cross-platform build runner.
+# See RELEASE.md for the full PR / local test / release workflow.
+
+.go: &go
+  runner:
+    tags: cnb:arch:amd64
+    cpus: 8
+  docker:
+    image: golang:1.27-bookworm
+  stages:
+    - name: go vet
+      script: go vet ./...
+    - name: go test
+      script: go test ./...
+    - name: build check
+      script: go build -o /tmp/easycaddyui-check .
+
+# One-way mirror: CNB -> GitHub (code + tags).
+# Secret repository holds GIT_USERNAME and GIT_ACCESS_TOKEN (fine-grained PAT).
+.sync: &sync
+  imports:
+    - https://cnb.cool/TamKingsley/qbird-secrets/-/blob/main/github.yml
+  stages:
+    - name: mirror to GitHub
+      image: tencentcom/git-sync
+      settings:
+        target_url: https://github.com/TamKingsley/EasyCaddyUI.git
+        auth_type: https
+        username: ${GIT_USERNAME}
+        password: ${GIT_ACCESS_TOKEN}
+        force: true
+        push_tags: true
+
+main:
+  push:
+    - <<: *go
+    - <<: *sync
+  pull_request:
+    - <<: *go
+
+$:
+  pull_request:
+    - <<: *go
+  tag_push:
+    - <<: *sync
+    - stages:
+        # Create an empty CNB pre-release so GitHub Actions can upload build assets into it.
+        - name: create CNB pre-release
+          type: git:release
+          options:
+            preRelease: true

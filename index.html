@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title id="docTitle">EasyCaddyUI · 图形化管理面板原型</title>
+<style>
+:root{
+  --bg:#f2f4f6; --surface:#ffffff; --surface-2:#f7f8fa; --line:#dde1e6; --line-strong:#c7cdd5;
+  --text:#171b20; --text-2:#525b66; --text-3:#828b96;
+  --primary:#0b74b0; --primary-soft:#e7f3fa; --primary-hover:#095e8e;
+  --green:#137a4b; --green-soft:#e8f6ee; --amber:#a8640b; --amber-soft:#fdf3e4;
+  --red:#c23b3b; --red-soft:#fcecec; --gray-soft:#edf0f3;
+  --radius:6px;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+body.dark{
+  --bg:#0e141b; --surface:#161e28; --surface-2:#1c2632; --line:#2a3644; --line-strong:#3a495b;
+  --text:#e8eef4; --text-2:#a8b6c6; --text-3:#78889b;
+  --primary:#4aa8e0; --primary-soft:#14334a; --primary-hover:#68b9e8;
+  --green:#4ec48a; --green-soft:#123528; --amber:#e3a64c; --amber-soft:#3a2a14;
+  --red:#e87777; --red-soft:#3b1e22; --gray-soft:#253140;
+}
+body.dark .nav-item:hover,body.dark tbody tr:hover{background:var(--surface-2)}
+body.dark .icon-btn,body.dark .seg,body.dark .search,body.dark .input,body.dark select.input,body.dark textarea.input,body.dark .opt,body.dark .diagram,body.dark .modal-foot,body.dark .opt input.param{background:var(--surface);color:var(--text)}
+body.dark .btn-primary{color:#0d141c}
+body.dark .node.down{border-color:rgba(232,119,119,.45)}
+body.dark .sec-note{color:#f0c88a}
+body.dark .mask{background:rgba(0,0,0,.65)}
+body.dark .export-menu{box-shadow:0 8px 24px rgba(0,0,0,.45)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;line-height:1.55;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none}
+.app{display:flex;min-height:100vh}
+
+/* Sidebar: restrained, flat, left active bar */
+.sidebar{width:220px;flex:none;background:var(--surface-2);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{height:56px;display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--line)}
+.logo{width:28px;height:28px;border-radius:6px;overflow:hidden;flex:none;display:grid;place-items:center}
+.logo svg{width:100%;height:100%;display:block}
+.brand-name{font-weight:650;font-size:14px}
+.brand-sub{font-size:10px;color:var(--text-3)}
+.nav{padding:10px 0;flex:1;overflow:auto}
+.nav-label{font-size:10px;font-weight:600;color:var(--text-3);letter-spacing:.6px;padding:12px 18px 5px}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 18px;color:var(--text-2);font-weight:500;text-align:left;border-left:2px solid transparent}
+.nav-item:hover{background:#eef0f3;color:var(--text)}
+.nav-item.active{background:var(--surface);color:var(--primary);font-weight:600;border-left-color:var(--primary)}
+.nav-item svg{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nav-badge{margin-left:auto;font-size:10px;padding:0 5px;border-radius:3px;background:var(--gray-soft);color:var(--text-2)}
+.binbox{margin:10px 12px 14px;padding:11px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+.bin-head{font-size:11px;font-weight:600;color:var(--text-2);display:flex;justify-content:space-between}
+.bin-ver{font-family:var(--mono);font-size:11px;margin-top:6px;font-weight:600}
+.bin-path{font-family:var(--mono);font-size:10px;color:var(--text-3);word-break:break-all;margin-top:2px}
+.bin-btn{margin-top:8px;width:100%;padding:5px;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface);font-size:11px;color:var(--text-2)}
+.bin-btn:hover{border-color:var(--primary);color:var(--primary)}
+.bin-meta{font-size:10px;color:var(--text-3);margin-top:4px;display:flex;justify-content:space-between;gap:6px}
+.bin-actions{display:flex;gap:6px;margin-top:8px}
+.bin-actions .bin-btn{margin-top:0}
+.about-kv{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);font-size:11.5px}
+.about-kv>span:first-child{color:var(--text-3);flex:none}
+.about-kv b{text-align:right}
+.about-links{display:flex;flex-direction:column;gap:3px;text-align:right}
+.about-links a,.note-bar a,.sec-note a{color:var(--primary);text-decoration:none;word-break:break-all}
+.about-links a:hover,.note-bar a:hover,.sec-note a:hover{text-decoration:underline}
+
+/* Topbar */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:56px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:20}
+.crumb{font-size:14px;font-weight:650}
+.crumb span{color:var(--text-3);font-weight:400;margin-right:8px}
+.top-actions{display:flex;align-items:center;gap:9px}
+.status{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:4px;font-size:11px;font-weight:600}
+.status.on{background:var(--green-soft);color:var(--green)}
+.status.off{background:var(--red-soft);color:var(--red)}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.btn{padding:6px 12px;border-radius:5px;font-weight:600;font-size:12px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .12s,border-color .12s}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-hover)}
+.btn-ghost{background:var(--surface);border:1px solid var(--line-strong);color:var(--text-2)}
+.btn-ghost:hover{border-color:var(--text-3);color:var(--text)}
+.btn-sm{padding:4px 9px;font-size:11px}
+.content{padding:20px 24px 36px;max-width:1280px;width:100%;margin:0 auto}
+.page{display:none}
+.page.active{display:block}
+
+/* Section / card */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.card-head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card-title{font-size:13px;font-weight:650}
+.card-desc{font-size:11px;color:var(--text-3);margin-top:1px}
+.card-body{padding:16px}
+.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:16px}
+.kpi{padding:14px 18px;border-right:1px solid var(--line)}
+.kpi:last-child{border-right:none}
+.kpi-label{font-size:11px;color:var(--text-2)}
+.kpi-val{font-size:22px;font-weight:700;letter-spacing:-.5px;margin:4px 0 2px}
+.kpi-foot{font-size:11px;color:var(--text-3)}
+.up{color:var(--green);font-weight:600}.down{color:var(--red);font-weight:600}
+.grid-2{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-bottom:16px}
+
+/* Table */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11px;font-weight:600;color:var(--text-3);padding:9px 16px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+td{padding:11px 16px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fafbfc}
+.mono{font-family:var(--mono);font-size:11.5px}
+.domain{font-weight:600;font-size:12.5px}
+.sub{font-size:11px;color:var(--text-3)}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.tag-green{background:var(--green-soft);color:var(--green)}
+.tag-red{background:var(--red-soft);color:var(--red)}
+.tag-blue{background:var(--primary-soft);color:var(--primary)}
+.tag-amber{background:var(--amber-soft);color:var(--amber)}
+.tag-gray{background:var(--gray-soft);color:var(--text-2)}
+.icon-btn{width:26px;height:26px;border-radius:4px;border:1px solid var(--line);display:inline-grid;place-items:center;color:var(--text-2);background:#fff;font-size:12px}
+.icon-btn:hover{border-color:var(--primary);color:var(--primary)}
+
+/* Charts: flat, no gradient */
+.chart-wrap{padding:14px 16px}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--text-2)}
+.legend i{display:inline-block;width:8px;height:2px;vertical-align:middle;margin-right:5px}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:4px;overflow:hidden;background:#fff}
+.seg button{padding:4px 9px;font-size:11px;color:var(--text-2);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--surface-2);color:var(--text);font-weight:600}
+.donut-row{display:flex;align-items:center;gap:18px;padding:16px}
+.donut-stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12px}
+.donut-stat:last-child{border:none}
+.bar-row{display:flex;align-items:center;gap:10px;padding:7px 0}
+.bar-path{width:150px;font-family:var(--mono);font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-track{flex:1;height:7px;background:var(--gray-soft);border-radius:2px;overflow:hidden}
+.bar-fill{height:100%;background:var(--primary)}
+.bar-num{width:48px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--text-2)}
+
+/* Site cards */
+.site-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.site-card{padding:14px 16px}
+.site-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.site-name{font-size:13.5px;font-weight:650}
+.site-up{font-family:var(--mono);font-size:11px;color:var(--text-2);margin-top:8px;background:var(--surface-2);padding:6px 8px;border-radius:4px;border:1px solid var(--line)}
+.site-meta{display:flex;gap:14px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:11px;color:var(--text-3)}
+.site-meta b{color:var(--text);font-weight:600}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.search{padding:6px 10px;border:1px solid var(--line-strong);border-radius:5px;background:#fff;width:250px;outline:none}
+.search:focus{border-color:var(--primary)}
+
+/* Console & code */
+.console{background:#171b22;border-radius:var(--radius);padding:12px 14px;font-family:var(--mono);font-size:11px;line-height:1.85;color:#cbd5e1;overflow:auto;max-height:430px}
+.log-line{white-space:pre-wrap;word-break:break-all;border-bottom:1px solid rgba(255,255,255,.05);padding:2px 0}
+.log-ts{color:#64748b}.log-lvl-INFO{color:#60a5fa}.log-lvl-WARN{color:#fbbf24}.log-lvl-ERROR{color:#f87171}.log-key{color:#93c5fd}.log-str{color:#86efac}.log-num{color:#f9a8d4}
+.code-box{background:#171b22;color:#e2e8f0;border-radius:5px;padding:12px 14px;font-family:var(--mono);font-size:11px;line-height:1.7;overflow:auto;white-space:pre;height:238px}
+.code-key{color:#93c5fd}.code-str{color:#86efac}.code-cm{color:#64748b}
+
+/* Forms & option explanation */
+.field{margin-bottom:14px}
+.field label{display:block;font-size:11.5px;font-weight:600;margin-bottom:5px}
+.help{font-size:11px;color:var(--text-3);margin-top:5px;line-height:1.5}
+.input,select.input,textarea.input{width:100%;padding:7px 10px;border:1px solid var(--line-strong);border-radius:5px;background:#fff;outline:none}
+.input:focus{border-color:var(--primary)}
+textarea.input{font-family:var(--mono);font-size:11px;line-height:1.65;resize:vertical}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.switch-row:last-child{border:none}
+.switch-row b{font-size:12px;display:block}
+.switch-row span{font-size:11px;color:var(--text-3);display:block;margin-top:1px}
+.switch{width:34px;height:19px;border-radius:99px;background:var(--line-strong);position:relative;transition:background .15s;flex:none}
+.switch::after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+.switch.on{background:var(--primary)}
+.switch.on::after{left:18px}
+.explain{border:1px solid var(--line);border-radius:5px;background:var(--surface-2);margin-top:9px;padding:11px}
+.explain-head{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:650}
+.explain-head .tag{font-weight:600}
+.explain p{font-size:11px;color:var(--text-2);margin-top:5px;line-height:1.55}
+.explain .scene{color:var(--text-3);margin-top:3px}
+.diagram{background:#fff;border:1px solid var(--line);border-radius:4px;margin-top:10px;padding:6px}
+.note-bar{border-left:2px solid var(--primary);background:var(--surface-2);padding:7px 10px;font-size:11px;color:var(--text-2);line-height:1.5;margin-top:12px}
+.note{font-size:11px;color:var(--text-3)}
+
+/* Advanced: 3-tier config editor */
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{padding:10px 16px;font-size:12px;font-weight:600;color:var(--text-2);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--primary);border-bottom-color:var(--primary)}
+.tier{display:none}.tier.on{display:block}
+.opt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.opt{border:1px solid var(--line);border-radius:5px;padding:9px 11px;background:#fff}
+.opt-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.opt b{font-size:12px}
+.opt .mono{color:var(--primary);font-size:10px}
+.opt p{font-size:11px;color:var(--text-3);margin-top:4px;line-height:1.45}
+.opt input.param{margin-top:7px;width:100%;padding:5px 8px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--mono);font-size:11px;outline:none}
+.opt input.param:focus{border-color:var(--primary)}
+.opt.off{opacity:.6}
+.opt-group-title{font-size:11px;font-weight:600;color:var(--text-2);margin:15px 0 8px;padding-left:8px;border-left:2px solid var(--primary)}
+.editor-shell{position:relative;border:1px solid var(--line-strong);border-radius:5px;overflow:hidden;background:#171b22}
+.editor-bar{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:#202630;color:#94a3b8;font-size:10.5px;font-family:var(--mono)}
+.editor-area{position:relative}
+.editor-lines{position:absolute;left:0;top:0;width:34px;padding:10px 6px;text-align:right;color:#475569;font-family:var(--mono);font-size:11px;line-height:1.7;background:#141920;pointer-events:none;user-select:none;white-space:pre}
+.editor-code{display:block;width:100%;min-height:300px;padding:10px 12px 10px 42px;border:none;outline:none;resize:vertical;background:transparent;color:#e2e8f0;font-family:var(--mono);font-size:11px;line-height:1.7;white-space:pre;tab-size:4}
+.suggest{position:absolute;left:42px;top:56px;width:330px;max-height:210px;overflow:auto;background:#232a35;border:1px solid #3b4656;border-radius:5px;display:none;z-index:5}
+.suggest.show{display:block}
+.suggest-item{padding:5px 10px;font-size:11px;font-family:var(--mono);cursor:pointer;color:#e2e8f0}
+.suggest-item:hover{background:var(--primary);color:#fff}
+.suggest-item span{color:#94a3b8;font-family:var(--sans);margin-left:8px}
+.suggest-item:hover span{color:#dbeeff}
+
+/* Upstream health + export + security */
+.health-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px;padding:14px 16px}
+.node{border:1px solid var(--line);border-radius:5px;padding:10px 12px;background:var(--surface)}
+.node.down{border-color:#e5b5b5;background:var(--red-soft)}
+.node-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.node-addr{font-family:var(--mono);font-size:11.5px;font-weight:600;word-break:break-all}
+.node-site{font-size:10.5px;color:var(--text-3);margin-top:3px}
+.node-foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-3);margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)}
+.hbar{height:4px;background:var(--gray-soft);border-radius:2px;margin-top:6px;overflow:hidden}
+.hbar i{display:block;height:100%;background:var(--green)}
+.node.down .hbar i{background:var(--red)}
+.export-wrap{position:relative;display:inline-block}
+.export-menu{position:absolute;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line-strong);border-radius:5px;z-index:40;min-width:220px;padding:5px;display:none;box-shadow:0 6px 18px rgba(20,28,38,.1)}
+.export-menu.open{display:block}
+.export-menu button{display:block;width:100%;text-align:left;padding:7px 9px;border-radius:3px;font-size:11.5px;color:var(--text-2)}
+.export-menu button:hover{background:var(--surface-2);color:var(--text)}
+.export-menu .em-title{font-size:10px;color:var(--text-3);padding:5px 9px 3px;border-bottom:1px solid var(--line);margin-bottom:3px}
+.sec-note{padding:9px 10px;border-left:2px solid var(--amber);background:var(--amber-soft);font-size:11px;color:#7a4a08;border-radius:0 4px 4px 0;margin-top:10px}
+
+/* Optional liquid glass theme (default stays flat) */
+body.glass{background:radial-gradient(circle at 12% 6%,rgba(21,149,212,.24),transparent 34%),radial-gradient(circle at 88% 14%,rgba(11,116,176,.18),transparent 32%),radial-gradient(circle at 55% 92%,rgba(19,122,75,.10),transparent 38%),#e8eef4}
+body.glass .sidebar{background:rgba(248,250,252,.62);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-right-color:rgba(255,255,255,.6)}
+body.glass .topbar{background:rgba(255,255,255,.62);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom-color:rgba(255,255,255,.6)}
+body.glass .card,body.glass .kpi-strip,body.glass .binbox,body.glass .site-card,body.glass .modal{background:rgba(255,255,255,.58);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-color:rgba(255,255,255,.78);border-radius:12px;box-shadow:0 6px 24px rgba(15,40,70,.06),inset 0 1px 0 rgba(255,255,255,.9)}
+body.glass .kpi{border-right-color:rgba(255,255,255,.55)}
+body.glass th{background:rgba(255,255,255,.34)}
+body.glass .console{background:rgba(23,27,32,.74);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:10px}
+body.glass .btn-ghost{background:rgba(255,255,255,.62)}
+body.glass .editor-shell{border-color:rgba(255,255,255,.45)}
+body.dark.glass{background:radial-gradient(circle at 12% 6%,rgba(74,168,224,.18),transparent 34%),radial-gradient(circle at 88% 14%,rgba(21,149,212,.12),transparent 32%),radial-gradient(circle at 55% 92%,rgba(78,196,138,.08),transparent 38%),#0b1016}
+body.dark.glass .sidebar{background:rgba(22,30,40,.62);border-right-color:rgba(255,255,255,.09)}
+body.dark.glass .topbar{background:rgba(22,30,40,.62);border-bottom-color:rgba(255,255,255,.09)}
+body.dark.glass .card,body.dark.glass .kpi-strip,body.dark.glass .binbox,body.dark.glass .site-card,body.dark.glass .modal{background:rgba(22,30,40,.62);border-color:rgba(255,255,255,.12);box-shadow:0 6px 24px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.06)}
+body.dark.glass .kpi{border-right-color:rgba(255,255,255,.09)}
+body.dark.glass th{background:rgba(255,255,255,.04)}
+body.dark.glass .btn-ghost{background:rgba(22,30,40,.6)}
+
+/* Modal */
+.mask{position:fixed;inset:0;background:rgba(23,27,32,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.mask.show{display:flex}
+.modal{background:var(--surface);border-radius:8px;width:100%;max-width:900px;max-height:94vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.modal-head h3{font-size:14px;font-weight:650}
+.modal-body{display:grid;grid-template-columns:1fr 1fr;overflow:auto}
+.modal-left{padding:18px 20px;border-right:1px solid var(--line)}
+.modal-right{padding:18px 20px;background:var(--surface-2)}
+.modal-foot{padding:12px 20px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff}
+@media(max-width:980px){.grid-2,.modal-body{grid-template-columns:1fr}.kpi-strip{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(2){border-right:none}.kpi:nth-child(-n+2){border-bottom:1px solid var(--line)}.sidebar{width:190px}}
+</style>
+</head>
+<body class="glass">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="logo"><svg viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="ecLogo" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b74b0"/><stop offset="100%" stop-color="#1595d4"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#ecLogo)"/><path d="M 352 160 A 136 136 0 1 0 352 352" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round"/><line x1="292" y1="256" x2="410" y2="256" stroke="#fff" stroke-width="46" stroke-linecap="round"/><path d="M 386 210 L 450 256 L 386 302 Z" fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round"/></svg></div><div><div class="brand-name">EasyCaddyUI</div><div class="brand-sub" data-i18n="反代配置 · 节点健康 · 访问统计">反代配置 · 节点健康 · 访问统计</div></div></div>
+    <nav class="nav">
+      <div class="nav-label" data-i18n="工作台">工作台</div>
+      <button class="nav-item active" data-page="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span data-i18n="总览">总览</span></button>
+      <button class="nav-item" data-page="sites"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.7 5.8 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.8-3.7-9S9.5 5.7 12 3z"/></svg><span data-i18n="站点与反代">站点与反代</span><span class="nav-badge" id="navSiteCount">4</span></button>
+      <button class="nav-item" data-page="advanced"><svg viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6M14 4l-4 16"/></svg><span data-i18n="高级配置">高级配置</span></button>
+      <button class="nav-item" data-page="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i18n="访问统计">访问统计</span></button>
+      <button class="nav-item" data-page="logs"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/></svg><span data-i18n="实时日志">实时日志</span></button>
+      <div class="nav-label" data-i18n="运维">运维</div>
+      <button class="nav-item" data-page="certs"><svg viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z"/><path d="M9 12l2 2 4-4"/></svg><span data-i18n="证书与 TLS">证书与 TLS</span></button>
+      <button class="nav-item" data-page="snapshots"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/><path d="M12 7v5l3 2"/></svg><span data-i18n="配置快照">配置快照</span></button>
+      <button class="nav-item" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span data-i18n="设置">设置</span></button>
+      <button class="nav-item" data-page="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span data-i18n="关于">关于</span><span class="nav-badge">v0.0.1</span></button>
+    </nav>
+    <div class="binbox">
+      <div class="bin-head"><span data-i18n="Caddy 二进制">Caddy 二进制</span><span class="sub" data-i18n="可替换">可替换</span></div>
+      <div class="bin-ver" id="binVer">v2.11.9</div>
+      <div class="bin-path" id="binPath">./caddy.exe</div>
+      <div class="bin-meta"><span id="binSource" data-i18n="官方合并包">官方合并包</span><span class="mono" id="binDetect">caddy version</span></div>
+      <div class="bin-actions">
+        <button class="bin-btn" onclick="go('settings')" data-i18n="更换文件">更换文件</button>
+        <button class="bin-btn" onclick="detectCaddyVersion(true)" data-i18n="检测版本">检测版本</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb"><span id="crumbGroup" data-i18n="工作台">工作台</span><b id="crumbTitle" data-i18n="总览">总览</b></div>
+      <div class="top-actions">
+        <div class="seg" id="langSeg"><button class="on" onclick="setLang('zh')" data-i18n="中">中</button><button onclick="setLang('en')">EN</button></div>
+        <button class="btn btn-ghost btn-sm icon-only" id="darkBtn" onclick="toggleDark()" data-i18n-title="切换深色模式" aria-label="Toggle dark mode"><svg id="darkIcon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+        <button class="btn btn-ghost btn-sm" id="themeBtn" onclick="toggleTheme()" data-i18n="外观：液态玻璃">外观：液态玻璃</button>
+        <div class="status on" id="statusBadge"><i class="dot"></i><span id="statusText" data-i18n="运行中">运行中</span></div>
+        <button class="btn btn-ghost" id="toggleBtn" onclick="toggleCaddy()" data-i18n="停止">停止</button>
+        <button class="btn btn-primary" onclick="openModal()" data-i18n="新建站点">新建站点</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- 总览 -->
+      <section class="page active" id="page-overview">
+        <div class="kpi-strip">
+          <div class="kpi"><div class="kpi-label" data-i18n="托管站点">托管站点</div><div class="kpi-val" id="kpiSites">4</div><div class="kpi-foot" data-i18n="全部在线">全部在线</div></div>
+          <div class="kpi"><div class="kpi-label" data-i18n="24h 请求数">24h 请求数</div><div class="kpi-val">128,430</div><div class="kpi-foot"><span class="up">+12.4%</span> <span data-i18n="较前一日">较前一日</span></div></div>
+          <div class="kpi"><div class="kpi-label" data-i18n="P95 响应耗时">P95 响应耗时</div><div class="kpi-val">42 ms</div><div class="kpi-foot"><span class="up">-8 ms</span> <span data-i18n="较前一日">较前一日</span></div></div>
+          <div class="kpi"><div class="kpi-label" data-i18n="2xx 占比">2xx 占比</div><div class="kpi-val">99.6%</div><div class="kpi-foot">4xx 0.31% · 5xx 0.09%</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><div class="card-title" data-i18n="请求量趋势">请求量趋势</div><div class="card-desc" data-i18n="JSON access log → 本地 SQLite 聚合">JSON access log → 本地 SQLite 聚合</div></div><div class="seg" id="rangeSeg"><button class="on" onclick="setRange(this)">24h</button><button onclick="setRange(this)">7d</button><button onclick="setRange(this)">30d</button></div></div>
+            <div class="chart-wrap" id="trendChart"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="状态码分布">状态码分布</div><span class="note" data-i18n="近 24h">近 24h</span></div>
+            <div class="donut-row">
+              <svg width="124" height="124" viewBox="0 0 124 124">
+                <circle cx="62" cy="62" r="47" fill="none" stroke="var(--line-strong)" stroke-width="14"/>
+                <circle cx="62" cy="62" r="47" fill="none" stroke="#137a4b" stroke-width="14" stroke-dasharray="279 296" transform="rotate(-90 62 62)"/>
+                <circle cx="62" cy="62" r="47" fill="none" stroke="#0b74b0" stroke-width="14" stroke-dasharray="9 296" stroke-dashoffset="-279" transform="rotate(-90 62 62)"/>
+                <circle cx="62" cy="62" r="47" fill="none" stroke="#a8640b" stroke-width="14" stroke-dasharray="6 296" stroke-dashoffset="-288" transform="rotate(-90 62 62)"/>
+                <circle cx="62" cy="62" r="47" fill="none" stroke="#c23b3b" stroke-width="14" stroke-dasharray="2 296" stroke-dashoffset="-294" transform="rotate(-90 62 62)"/>
+                <text x="62" y="59" text-anchor="middle" font-size="17" font-weight="700" fill="var(--text)">99.6%</text>
+                <text x="62" y="76" text-anchor="middle" font-size="10" fill="var(--text-3)">2xx</text>
+              </svg>
+              <div style="flex:1">
+                <div class="donut-stat"><span><i style="display:inline-block;width:7px;height:7px;background:var(--green);margin-right:7px"></i>2xx</span><b class="mono">127,902</b></div>
+                <div class="donut-stat"><span><i style="display:inline-block;width:7px;height:7px;background:var(--primary);margin-right:7px"></i>3xx</span><b class="mono">398</b></div>
+                <div class="donut-stat"><span><i style="display:inline-block;width:7px;height:7px;background:var(--amber);margin-right:7px"></i>4xx</span><b class="mono">94</b></div>
+                <div class="donut-stat"><span><i style="display:inline-block;width:7px;height:7px;background:var(--red);margin-right:7px"></i>5xx</span><b class="mono">36</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="上游节点健康">上游节点健康</div><div class="card-desc" data-i18n="来源：GET 127.0.0.1:2019/metrics → caddy_reverse_proxy_upstreams_healthy（1 健康 / 0 摘除）">来源：GET 127.0.0.1:2019/metrics → caddy_reverse_proxy_upstreams_healthy（1 健康 / 0 摘除）</div></div>
+            <div style="display:flex;gap:8px;align-items:center"><span class="tag tag-green" data-i18n="5 / 6 健康">5 / 6 健康</span><button class="btn btn-ghost btn-sm" onclick="refreshHealth()" data-i18n="立即探测">立即探测</button></div>
+          </div>
+          <div class="health-grid" id="healthGrid"></div>
+          <div class="note-bar" style="margin:0 16px 14px" data-i18n-html="noteHealth">Caddy 原生没有「节点列表 API」：主动探测需配置 <span class="mono">health_uri</span> / <span class="mono">health_port</span>，被动熔断需 <span class="mono">fail_duration</span>；状态切换时发出 <span class="mono">healthy</span> / <span class="mono">unhealthy</span> 事件，可由 GUI 订阅做告警。</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div class="card-title" data-i18n="站点速览">站点速览</div><button class="btn btn-ghost btn-sm" onclick="go('sites')" data-i18n="管理全部">管理全部</button></div>
+          <table><thead><tr><th data-i18n="域名">域名</th><th data-i18n="上游">上游</th><th>HTTPS</th><th data-i18n="24h 请求">24h 请求</th><th data-i18n="状态">状态</th><th></th></tr></thead><tbody id="overviewRows"></tbody></table>
+        </div>
+      </section>
+
+      <!-- 站点与反代 -->
+      <section class="page" id="page-sites">
+        <div class="toolbar"><div style="display:flex;gap:10px;align-items:center"><input class="search" data-i18n-placeholder="搜索域名或上游..." oninput="renderSites(this.value)"><span class="tag tag-blue" id="siteTotalTag" data-i18n="4 个站点">4 个站点</span></div><button class="btn btn-primary" onclick="openModal()" data-i18n="新建站点">新建站点</button></div>
+        <div class="site-grid" id="siteGrid"></div>
+      </section>
+
+      <!-- 统计 -->
+      <section class="page" id="page-stats">
+        <div class="toolbar"><div><div style="font-size:14px;font-weight:650" data-i18n="访问统计">访问统计</div><div class="sub" data-i18n="按域名、路径、状态码、IP、UA 任意维度聚合">按域名、路径、状态码、IP、UA 任意维度聚合</div></div><div class="seg"><button class="on">24h</button><button>7d</button><button>30d</button></div></div>
+        <div class="card" style="margin-bottom:16px"><div class="card-head"><div><div class="card-title" data-i18n="请求量与 P95 延迟">请求量与 P95 延迟</div></div><div class="legend"><span><i style="background:var(--primary)"></i><span data-i18n="请求数">请求数</span></span><span><i style="background:var(--green)"></i>P95</span></div></div><div class="chart-wrap" id="statsChart"></div></div>
+        <div class="grid-2">
+          <div class="card"><div class="card-head"><div class="card-title" data-i18n="Top 请求路径">Top 请求路径</div><span class="note" data-i18n="按请求数">按请求数</span></div><div class="card-body" id="topPaths"></div></div>
+          <div class="card"><div class="card-head"><div class="card-title" data-i18n="站点请求量">站点请求量</div><span class="note" data-i18n="近 24h">近 24h</span></div><div class="card-body" id="topDomains"></div></div>
+        </div>
+      </section>
+
+      <!-- 日志 -->
+      <section class="page" id="page-logs">
+        <div class="toolbar"><div style="display:flex;gap:10px;align-items:center"><span class="tag tag-green" data-i18n="跟随中">跟随中</span><span class="note" data-i18n="Caddy 原生 log { format json } → 写文件 / 轮转；导出由 GUI 读取日志文件并过滤">Caddy 原生 log { format json } → 写文件 / 轮转；导出由 GUI 读取日志文件并过滤</span></div><div style="display:flex;gap:8px"><div class="seg"><button class="on" data-i18n="全部">全部</button><button>INFO</button><button>WARN</button><button>ERROR</button></div><div class="export-wrap"><button class="btn btn-ghost btn-sm" onclick="toggleExport(event)" data-i18n="导出日志 ▾">导出日志 ▾</button><div class="export-menu" id="exportMenu"><div class="em-title" data-i18n="按当前筛选导出">按当前筛选导出</div><button onclick="exportLogs('ndjson')" data-i18n="NDJSON（每行一条，便于再分析）">NDJSON（每行一条，便于再分析）</button><button onclick="exportLogs('csv')" data-i18n="CSV（Excel / SQLite 导入）">CSV（Excel / SQLite 导入）</button><button onclick="exportLogs('txt')" data-i18n="纯文本（含时间戳）">纯文本（含时间戳）</button><div class="em-title" style="margin-top:4px" data-i18n="归档">归档</div><button onclick="exportLogs('archive')" data-i18n="历史轮转日志 .gz（roll_keep_for 90 天）">历史轮转日志 .gz（roll_keep_for 90 天）</button></div></div><button class="btn btn-ghost btn-sm" onclick="clearLogs()" data-i18n="清空视图">清空视图</button></div></div>
+        <div class="console" id="console"></div>
+        <div class="note-bar" style="margin-top:12px" data-i18n-html="noteRollover">日志轮转全部是 Caddy 原生能力：<span class="mono">roll_size</span>（默认 100MiB）、<span class="mono">roll_interval / roll_at</span>、<span class="mono">roll_keep / roll_keep_for</span>、默认 gzip 压缩；敏感头（Cookie / Authorization）默认自动记为 <span class="mono">REDACTED</span>，还可用 <span class="mono">format filter</span> 做 IP 掩码与字段脱敏。</div>
+      </section>
+
+      <!-- 证书 -->
+      <section class="page" id="page-certs">
+        <div class="card"><div class="card-head"><div><div class="card-title" data-i18n="自动 HTTPS 证书">自动 HTTPS 证书</div><div class="card-desc" data-i18n="CertMagic 自动申请与续订，到期前 30 天自动续期">CertMagic 自动申请与续订，到期前 30 天自动续期</div></div><span class="tag tag-blue">ACME · Let's Encrypt</span></div>
+          <table><thead><tr><th data-i18n="域名">域名</th><th data-i18n="签发者">签发者</th><th data-i18n="签发">签发</th><th data-i18n="到期">到期</th><th data-i18n="剩余">剩余</th><th data-i18n="自动续订">自动续订</th></tr></thead><tbody>
+            <tr><td class="domain">quant.example.com</td><td class="mono">Let's Encrypt R11</td><td class="mono">2026-10-12</td><td class="mono">2027-01-10</td><td><span class="tag tag-green" data-i18n="11 天">11 天</span></td><td><span class="tag tag-blue" data-i18n="开启">开启</span></td></tr>
+            <tr><td class="domain">api.example.com</td><td class="mono">Let's Encrypt R11</td><td class="mono">2026-10-12</td><td class="mono">2027-01-10</td><td><span class="tag tag-green" data-i18n="11 天">11 天</span></td><td><span class="tag tag-blue" data-i18n="开启">开启</span></td></tr>
+            <tr><td class="domain">local.dev</td><td class="mono">Caddy Local CA</td><td class="mono">2026-09-01</td><td class="mono">2027-09-01</td><td><span class="tag tag-green" data-i18n="245 天">245 天</span></td><td><span class="tag tag-blue" data-i18n="开启">开启</span></td></tr>
+          </tbody></table>
+        </div>
+      </section>
+
+      <!-- 快照 -->
+      <section class="page" id="page-snapshots">
+        <div class="card"><div class="card-head"><div><div class="card-title" data-i18n="配置版本快照">配置版本快照</div><div class="card-desc" data-i18n="每次写入前自动备份，配错一键回滚">每次写入前自动备份，配错一键回滚</div></div><button class="btn btn-ghost btn-sm" data-i18n="创建快照">创建快照</button></div>
+          <table><thead><tr><th data-i18n="时间">时间</th><th data-i18n="变更">变更</th><th data-i18n="站点数">站点数</th><th data-i18n="来源">来源</th><th></th></tr></thead><tbody>
+            <tr><td class="mono">01:12:08</td><td data-i18n="新增站点 dash.example.com">新增站点 dash.example.com</td><td class="mono">4</td><td><span class="tag tag-blue" data-i18n="表单">表单</span></td><td><button class="btn btn-ghost btn-sm" data-i18n="回滚">回滚</button></td></tr>
+            <tr><td class="mono">18:40:22</td><td data-i18n="调整 api 负载均衡策略">调整 api 负载均衡策略</td><td class="mono">3</td><td><span class="tag tag-blue" data-i18n="表单">表单</span></td><td><button class="btn btn-ghost btn-sm" data-i18n="回滚">回滚</button></td></tr>
+            <tr><td class="mono">09:15:03</td><td data-i18n="初始化配置">初始化配置</td><td class="mono">2</td><td><span class="tag tag-gray" data-i18n="高级模式">高级模式</span></td><td><button class="btn btn-ghost btn-sm" data-i18n="回滚">回滚</button></td></tr>
+          </tbody></table>
+        </div>
+      </section>
+
+      <!-- 高级配置：三层编辑器 -->
+      <section class="page" id="page-advanced">
+        <div class="toolbar">
+          <div style="display:flex;gap:10px;align-items:center">
+            <select class="input" id="advSite" style="width:220px" onchange="syncAdvanced()"></select>
+            <span class="note" data-i18n="三层入口最终都生成同一份 JSON，走 /adapt 预检 → /load 热加载">三层入口最终都生成同一份 JSON，走 /adapt 预检 → /load 热加载</span>
+          </div>
+          <div style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm" onclick="checkAdvanced()" data-i18n="预检 /adapt">预检 /adapt</button><button class="btn btn-primary btn-sm" onclick="saveAdvanced()" data-i18n="保存并生效">保存并生效</button></div>
+        </div>
+        <div class="card">
+          <div class="tabs" id="advTabs">
+            <button class="on" data-tier="basic" data-i18n="① 基础表单 · 25 项">① 基础表单 · 25 项</button>
+            <button data-tier="options" data-i18n="② 高级选项 · 18 项">② 高级选项 · 18 项</button>
+            <button data-tier="source" data-i18n="③ 手写源码 · 全量 + 代码提示">③ 手写源码 · 全量 + 代码提示</button>
+          </div>
+          <div class="card-body">
+            <div class="tier on" id="tier-basic">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                <div><div class="card-title" style="margin-bottom:8px" data-i18n="基础字段（当前站点）">基础字段（当前站点）</div><div id="advBasicView" class="help" style="font-size:12px"></div></div>
+                <div><div class="card-title" style="margin-bottom:8px" data-i18n="什么时候换下一层？">什么时候换下一层？</div>
+                  <div class="help" data-i18n="需要健康检查、改请求头、认证、路径剥离等高频进阶项 → 切到「② 高级选项」。">需要健康检查、改请求头、认证、路径剥离等高频进阶项 → 切到「② 高级选项」。</div>
+                  <div class="help" data-i18n="需要表单完全没有的指令、插件、复杂 matcher → 切到「③ 手写源码」，可覆盖 Caddy 100% 能力。">需要表单完全没有的指令、插件、复杂 matcher → 切到「③ 手写源码」，可覆盖 Caddy 100% 能力。</div>
+                  <div class="note-bar" data-i18n="三层只是不同输入方式，保存时统一转为 Caddy 原生 JSON，不会出现「表单和源码两套配置打架」。">三层只是不同输入方式，保存时统一转为 Caddy 原生 JSON，不会出现「表单和源码两套配置打架」。</div>
+                </div>
+              </div>
+            </div>
+            <div class="tier" id="tier-options">
+              <div id="advOptions"></div>
+              <div class="note-bar" data-i18n="这 18 项来自 179 项清单中的「高频待补」；每一项都带用途说明和默认参数，改完看下方等效配置。">这 18 项来自 179 项清单中的「高频待补」；每一项都带用途说明和默认参数，改完看下方等效配置。</div>
+            </div>
+            <div class="tier" id="tier-source">
+              <div style="display:flex;gap:8px;align-items:center;margin-bottom:9px">
+                <div class="seg"><button class="on">Caddyfile</button><button onclick="syncAdvanced('json')" data-i18n="原生 JSON">原生 JSON</button></div>
+                <span class="note" data-i18n="输入指令时自动弹出候选，支持 Tab / Enter 补全；原型用内置字典，真实版接 Caddy LSP 获得诊断与悬停文档">输入指令时自动弹出候选，支持 Tab / Enter 补全；原型用内置字典，真实版接 Caddy LSP 获得诊断与悬停文档</span>
+              </div>
+              <div class="editor-shell">
+                <div class="editor-bar"><span data-i18n="Caddyfile · 语法提示已开启">Caddyfile · 语法提示已开启</span><span id="advDiag" data-i18n="0 errors · /adapt 预检通过">0 errors · /adapt 预检通过</span></div>
+                <div class="editor-area">
+                  <div class="editor-lines" id="advLines">1</div>
+                  <textarea class="editor-code" id="advCode" spellcheck="false" oninput="onAdvCode(event)" onkeydown="onAdvKey(event)"></textarea>
+                  <div class="suggest" id="advSuggest"></div>
+                </div>
+              </div>
+              <div class="note-bar" data-i18n-html="noteSyntax"><b data-i18n="语法检查已开启">语法检查已开启</b>：输入时实时查花括号配对与顶层指令拼写 → 保存前 <span class="mono">POST /adapt</span> 由 Caddy 做真实校验（失败不改线上） → 正式版接社区 Caddy LSP 获得完整诊断与悬停文档。内置 179 项离线速查，可点「<a onclick="go('settings')" style="color:var(--primary);cursor:pointer" data-i18n="配置文档">配置文档</a>」查看。</div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <div class="card-head"><div class="card-title" data-i18n="等效配置对照">等效配置对照</div><span class="note" data-i18n="左：Caddyfile（可读） · 右：原生 JSON（Admin API 实际执行）">左：Caddyfile（可读） · 右：原生 JSON（Admin API 实际执行）</span></div>
+          <div class="card-body" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="code-box" id="advCaddyfile" style="height:210px"></div>
+            <div class="code-box" id="advJSON" style="height:210px"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section class="page" id="page-settings">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="Caddy 二进制与托管">Caddy 二进制与托管</div><span class="note" data-i18n="可拆卸更换">可拆卸更换</span></div>
+            <div class="card-body">
+              <div class="field"><label data-i18n="Caddy 可执行文件路径">Caddy 可执行文件路径</label><input class="input mono" id="caddyPath" value="./caddy.exe"><div class="help" data-i18n="优先查找同目录文件。升级 Caddy 时直接替换这个文件，GUI 无需重新编译。">优先查找同目录文件。升级 Caddy 时直接替换这个文件，GUI 无需重新编译。</div></div>
+              <div class="field"><label data-i18n="替换二进制并识别版本">替换二进制并识别版本</label><div style="display:flex;gap:8px"><select class="input mono" id="caddySimVer" style="flex:1"><option value="v2.11.9" data-i18n="v2.11.9（Full 包随附）">v2.11.9（Full 包随附）</option><option value="v2.11.1">v2.11.1</option><option value="v2.10.2">v2.10.2</option><option value="v2.9.1">v2.9.1</option></select><button class="btn btn-ghost btn-sm" onclick="replaceCaddyBinary()" data-i18n="替换并检测">替换并检测</button></div><div class="help" data-i18n="演示：覆盖 caddy 文件后，实际后端执行 caddy version 解析 vX.Y.Z、计算 SHA-256，左下角立即刷新；GUI 不编译 Caddy 源码。">演示：覆盖 caddy 文件后，实际后端执行 caddy version 解析 vX.Y.Z、计算 SHA-256，左下角立即刷新；GUI 不编译 Caddy 源码。</div></div>
+              <div class="field"><label data-i18n="Admin API 地址">Admin API 地址</label><input class="input mono" value="http://127.0.0.1:2019"><div class="help" data-i18n="仅绑本机。此接口等同于 Caddy 的 root 权限，绝不能暴露到公网。">仅绑本机。此接口等同于 Caddy 的 root 权限，绝不能暴露到公网。</div></div>
+              <div class="switch-row"><div><b data-i18n="由 GUI 启动 / 停止 Caddy">由 GUI 启动 / 停止 Caddy</b><span data-i18n="启动用 caddy run --resume；关闭走 POST /stop">启动用 caddy run --resume；关闭走 POST /stop</span></div><div class="switch on" onclick="toggleSwitch(this)"></div></div>
+              <div class="switch-row"><div><b data-i18n="关闭面板时保持 Caddy 运行">关闭面板时保持 Caddy 运行</b><span data-i18n="避免误关窗口导致站点下线">避免误关窗口导致站点下线</span></div><div class="switch on" onclick="toggleSwitch(this)"></div></div>
+              <div class="switch-row"><div><b data-i18n="隐藏 Windows 控制台窗口">隐藏 Windows 控制台窗口</b><span data-i18n="启动子进程时不弹黑框">启动子进程时不弹黑框</span></div><div class="switch on" onclick="toggleSwitch(this)"></div></div>
+              <div class="switch-row"><div><b data-i18n="写入前自动快照">写入前自动快照</b><span data-i18n="预检失败时自动回滚上一份配置">预检失败时自动回滚上一份配置</span></div><div class="switch on" onclick="toggleSwitch(this)"></div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><div class="card-title" data-i18n="高级模式">高级模式</div><div class="card-desc" data-i18n="表单之外的 Caddy 语法从这里透传">表单之外的 Caddy 语法从这里透传</div></div></div>
+            <div class="card-body">
+              <div class="seg" style="margin-bottom:9px"><button class="on">Caddyfile</button><button data-i18n="原生 JSON">原生 JSON</button></div>
+              <textarea class="input" style="height:236px">quant.example.com {
+    reverse_proxy 127.0.0.1:8080 {
+        lb_policy least_conn
+        health_uri /healthz
+        health_interval 10s
+    }
+    encode zstd gzip
+    log {
+        format json
+    }
+}
+
+api.example.com {
+    @api path /v1/*
+    handle @api {
+        reverse_proxy 10.0.0.11:9000 10.0.0.12:9000 {
+            lb_policy round_robin
+        }
+    }
+    respond "Not Found" 404
+}</textarea>
+              <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" data-i18n="预检 /adapt">预检 /adapt</button><button class="btn btn-primary btn-sm" data-i18n="保存并生效">保存并生效</button></div>
+              <div class="note-bar" data-i18n="预检不改动线上配置；加载失败时 Caddy 自动保留上一份可用配置。">预检不改动线上配置；加载失败时 Caddy 自动保留上一份可用配置。</div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <div class="card-head"><div><div class="card-title" data-i18n="运行模式与安全边界">运行模式与安全边界</div><div class="card-desc" data-i18n="同一个二进制，通过启动参数切换客户端 / Web 服务模式">同一个二进制，通过启动参数切换客户端 / Web 服务模式</div></div><span class="tag tag-blue" data-i18n="仅本机默认">仅本机默认</span></div>
+          <div class="card-body">
+            <div class="grid-2" style="grid-template-columns:1fr 1fr;margin-bottom:0">
+              <div>
+                <div class="opt-top"><b data-i18n="模式选择">模式选择</b><span class="mono">--mode local | web</span></div>
+                <div class="switch-row" style="padding-left:0"><div><b data-i18n="客户端模式（local）">客户端模式（local）</b><span data-i18n="面板仅监听 127.0.0.1，打开浏览器或桌面窗口操作">面板仅监听 127.0.0.1，打开浏览器或桌面窗口操作</span></div><div class="switch on" onclick="toggleSwitch(this)"></div></div>
+                <div class="switch-row" style="padding-left:0"><div><b data-i18n="允许后台 Web 监听（web）">允许后台 Web 监听（web）</b><span data-i18n="切换后需设置管理员密码 + Host/Origin 白名单">切换后需设置管理员密码 + Host/Origin 白名单</span></div><div class="switch" onclick="toggleSwitch(this)"></div></div>
+                <div class="field" style="margin-top:10px"><label data-i18n="面板监听地址">面板监听地址</label><input class="input mono" value="127.0.0.1:8090"><div class="help" data-i18n="开启 Web 模式时建议绑定内网 IP 或走 Caddy 反代 + HTTPS，绝不直接裸奔公网。">开启 Web 模式时建议绑定内网 IP 或走 Caddy 反代 + HTTPS，绝不直接裸奔公网。</div></div>
+              </div>
+              <div>
+                <div class="opt-top"><b data-i18n="安全基线（不可关闭）">安全基线（不可关闭）</b></div>
+                <div class="mono" style="font-size:11px;line-height:1.9;color:var(--text-2);margin-top:8px" data-i18n-html="noteSecurity">
+                  · Caddy Admin <b>127.0.0.1:2019</b> + enforce_origin<br>
+                  · 面板登录密码 Argon2id + 会话 Cookie<br>
+                  · Host / Origin 校验 + CSRF Token 防 DNS rebinding<br>
+                  · 二进制路径与日志目录白名单，防路径穿越<br>
+                  · 写配置前快照 + /adapt 预检 + 失败回滚
+                </div>
+                <div class="sec-note" data-i18n="Release 分发 Full / Lite / Web 三个包：Full = GUI + 官方 Caddy 二进制同目录（可拆卸替换，非源码焊死）；Lite 只含 GUI；Web 为服务器常驻版。">Release 分发 Full / Lite / Web 三个包：Full = GUI + 官方 Caddy 二进制同目录（可拆卸替换，非源码焊死）；Lite 只含 GUI；Web 为服务器常驻版。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 关于 -->
+      <section class="page" id="page-about">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title" data-i18n="关于 EasyCaddyUI">关于 EasyCaddyUI</div><div class="card-desc" data-i18n="项目定位、开源地址与责任边界">项目定位、开源地址与责任边界</div></div><span class="tag tag-blue">v0.0.1</span></div>
+          <div class="card-body">
+            <div class="grid-2" style="margin-bottom:0">
+              <div>
+                <div class="about-kv"><span data-i18n="当前版本">当前版本</span><b class="mono">v0.0.1</b></div>
+                <div class="about-kv"><span data-i18n="作者 / 主要贡献者">作者 / 主要贡献者</span><b>TamKingsley</b></div>
+                <div class="about-kv"><span data-i18n="随附 Caddy 版本">随附 Caddy 版本</span><b class="mono" id="aboutCaddyVer">v2.11.9</b></div>
+                <div class="about-kv"><span data-i18n="管理页面许可证">管理页面许可证</span><b class="mono">Apache-2.0</b></div>
+                <div class="about-kv"><span data-i18n="开源地址">开源地址</span><span class="about-links"><a href="https://github.com/TamKingsley/EasyCaddyUI" target="_blank" rel="noopener">github.com/TamKingsley/EasyCaddyUI</a><a href="https://cnb.cool/TamKingsley/EasyCaddyUI" target="_blank" rel="noopener">cnb.cool/TamKingsley/EasyCaddyUI</a></span></div>
+              </div>
+              <div>
+                <div class="opt-top"><b data-i18n="责任边界与许可">责任边界与许可</b></div>
+                <div class="note-bar" style="margin:8px 0" data-i18n-html="noteAboutBoundary">Caddy 主体（HTTP / TLS / ACME / 反向代理 / 日志 / 指标）由上游 <a href="https://github.com/caddyserver/caddy" target="_blank" rel="noopener">caddyserver/caddy</a> 负责；Full 合并包仅原样随附<strong>官方 Caddy v2.11.9 二进制</strong>（Apache-2.0），不修改、不重新编译其源码。EasyCaddyUI 只服务 UI 管理层面，底层实现全部是 Caddy。</div>
+                <div class="sec-note" data-i18n-html="noteAboutLicense">管理页面与后端采用 Apache-2.0，与 Caddy 一致。分发 Full 包须附带 Caddy 的 LICENSE 并保留版权声明。<strong>Caddy®</strong> 为 Stack Holdings GmbH 注册商标，本项目为独立社区项目，与 Caddy 官方无关。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top:16px">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="引用的开源项目">引用的开源项目</div><span class="note" data-i18n="均在 README / NOTICE 中列明">均在 README / NOTICE 中列明</span></div>
+            <table><thead><tr><th data-i18n="项目">项目</th><th data-i18n="用途">用途</th><th data-i18n="许可证">许可证</th></tr></thead><tbody>
+              <tr><td class="mono"><a href="https://github.com/caddyserver/caddy" target="_blank" rel="noopener">Caddy v2.11.9</a></td><td data-i18n="底层 Web 服务器与反向代理（Full 包随附官方二进制）">底层 Web 服务器与反向代理（Full 包随附官方二进制）</td><td class="mono">Apache-2.0</td></tr>
+              <tr><td class="mono"><a href="https://github.com/caddyserver/certmagic" target="_blank" rel="noopener">CertMagic</a></td><td data-i18n="Caddy 内置 ACME 自动签发与续订引擎">Caddy 内置 ACME 自动签发与续订引擎</td><td class="mono">Apache-2.0</td></tr>
+              <tr><td class="mono"><a href="https://caddyserver.com/docs/caddyfile" target="_blank" rel="noopener">Caddyfile Docs</a></td><td data-i18n="语法参考与补全字典依据（仅文档，未复制代码）">语法参考与补全字典依据（仅文档，未复制代码）</td><td class="mono">Apache-2.0</td></tr>
+              <tr><td class="mono">assets/easycaddyui-*.svg</td><td data-i18n="本项目原创图标与字标">本项目原创图标与字标</td><td class="mono">Apache-2.0</td></tr>
+            </tbody></table>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="贡献与版本识别">贡献与版本识别</div></div>
+            <div class="card-body">
+              <p class="help" data-i18n="贡献者：TamKingsley（项目发起人与主要贡献者）。欢迎 Issue 与 PR，详见 CONTRIBUTING.md。">贡献者：TamKingsley（项目发起人与主要贡献者）。欢迎 Issue 与 PR，详见 CONTRIBUTING.md。</p>
+              <p class="help" data-i18n="替换左下角 Caddy 二进制后点击「检测版本」，即可看到版本自动识别效果。">替换左下角 Caddy 二进制后点击「检测版本」，即可看到版本自动识别效果。</p>
+              <div class="note-bar" data-i18n="完整许可与致谢见仓库 LICENSE、NOTICE 与 README。">完整许可与致谢见仓库 LICENSE、NOTICE 与 README。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- 新建站点 -->
+<div class="mask" id="mask">
+  <div class="modal">
+    <div class="modal-head"><h3 data-i18n="新建站点 / 反向代理">新建站点 / 反向代理</h3><button class="icon-btn" onclick="closeModal()">×</button></div>
+    <div class="modal-body">
+      <div class="modal-left">
+        <div class="field"><label data-i18n="站点域名">站点域名</label><input class="input" id="fDomain" value="dash.example.com" oninput="previewJSON()"><div class="help" data-i18n="填已解析到本机的域名。Caddy 会自动申请证书并续订，不用手动配 Certbot。">填已解析到本机的域名。Caddy 会自动申请证书并续订，不用手动配 Certbot。</div></div>
+        <div class="field"><label data-i18n="上游地址（多个用空格分隔）">上游地址（多个用空格分隔）</label><input class="input mono" id="fUpstream" value="127.0.0.1:8080 127.0.0.1:8081" oninput="previewJSON()"><div class="help" data-i18n="后端服务地址，也支持 unix//tmp/app.sock、端口范围；多地址时由下面的策略分流。">后端服务地址，也支持 unix//tmp/app.sock、端口范围；多地址时由下面的策略分流。</div></div>
+        <div class="field"><label data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="fLb" onchange="previewJSON()">
+          <option value="round_robin" data-i18n="round_robin · 轮询">round_robin · 轮询</option>
+          <option value="least_conn" data-i18n="least_conn · 最少连接">least_conn · 最少连接</option>
+          <option value="ip_hash" data-i18n="ip_hash · 按客户端 IP 固定">ip_hash · 按客户端 IP 固定</option>
+          <option value="first" data-i18n="first · 主备故障转移">first · 主备故障转移</option>
+          <option value="weighted_round_robin" data-i18n="weighted_round_robin · 加权轮询">weighted_round_robin · 加权轮询</option>
+        </select>
+          <div class="explain" id="lbExplain"></div>
+        </div>
+        <div class="field"><label data-i18n="路径匹配（可选）">路径匹配（可选）</label><input class="input mono" id="fPath" data-i18n-placeholder="例如 /api/*" oninput="previewJSON()"><div class="help" data-i18n="只有命中该路径的请求才转发到上游；留空表示匹配整个域名。">只有命中该路径的请求才转发到上游；留空表示匹配整个域名。</div></div>
+        <div class="switch-row"><div><b data-i18n="自动 HTTPS">自动 HTTPS</b><span data-i18n="签发证书 + 80→443 跳转，关闭则只提供 HTTP">签发证书 + 80→443 跳转，关闭则只提供 HTTP</span></div><div class="switch on" onclick="toggleSwitch(this);previewJSON()"></div></div>
+        <div class="switch-row"><div><b data-i18n="JSON 访问日志">JSON 访问日志</b><span data-i18n="输出结构化字段，供「访问统计」按域名、路径、IP 聚合">输出结构化字段，供「访问统计」按域名、路径、IP 聚合</span></div><div class="switch on" onclick="toggleSwitch(this);previewJSON()"></div></div>
+        <div class="switch-row"><div><b data-i18n="gzip / zstd 压缩">gzip / zstd 压缩</b><span data-i18n="压缩文本响应省带宽，图片视频等已压缩内容不重复压">压缩文本响应省带宽，图片视频等已压缩内容不重复压</span></div><div class="switch on" onclick="toggleSwitch(this);previewJSON()"></div></div>
+      </div>
+      <div class="modal-right">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px"><b style="font-size:12px" data-i18n="实时生成的配置">实时生成的配置</b><span class="tag tag-blue">text/caddyfile</span></div>
+        <div class="code-box" id="jsonPreview"></div>
+        <div class="note-bar" data-i18n="保存顺序：备份快照 → /adapt 预检 → /load 热加载（零停机，失败自动回滚）">保存顺序：备份快照 → /adapt 预检 → /load 热加载（零停机，失败自动回滚）</div>
+        <div class="help" style="margin-top:10px" data-i18n="表单覆盖高频选项；复杂 matcher、认证、自定义响应等请用「设置 → 高级模式」。">表单覆盖高频选项；复杂 matcher、认证、自定义响应等请用「设置 → 高级模式」。</div>
+      </div>
+    </div>
+    <div class="modal-foot"><span class="note" data-i18n="每项控件的含义与分流效果直接显示在左侧，不用背语法">每项控件的含义与分流效果直接显示在左侧，不用背语法</span><div style="display:flex;gap:8px"><button class="btn btn-ghost" onclick="closeModal()" data-i18n="取消">取消</button><button class="btn btn-primary" onclick="addSite()" data-i18n="保存并生效">保存并生效</button></div></div>
+  </div>
+</div>
+
+<script>/* i18n + appearance preferences */
+let lang="zh";
+const I18N_EN={
+" error · 静态检查未通过": " error · static check failed",
+" 个站点": " sites",
+"# Caddyfile（可读写法）": "# Caddyfile (human-readable)",
+"# 预览：保存时先 /adapt 预检，再 /load 热加载": "# Preview: /adapt validation then /load hot reload on save",
+"// 原生 JSON（POST /adapt 产出，POST /load 执行）": "// Native JSON (from /adapt, executed by /load)",
+"0 errors · /adapt 预检通过": "0 errors · /adapt passed",
+"0 errors · 花括号配对 ✓ · 待 /adapt 预检": "0 errors · braces balanced ✓ · awaiting /adapt",
+"0 errors · 静态检查 + /adapt 预检通过": "0 errors · static check + /adapt passed",
+"09:14 摘除": "Removed at 09:14",
+"11 天": "11 days",
+"2.11.2 新增，指定 DNS 挑战使用的解析器": "Added in 2.11.2: resolver used for DNS challenges",
+"245 天": "245 days",
+"24h 请求": "24h requests",
+"24h 请求数": "24h requests",
+"2xx 占比": "2xx share",
+"4 个站点": "4 sites",
+"5 / 6 健康": "5 / 6 healthy",
+"A 挂了才启用备机": "Failover to standby only if A fails",
+"ACME 注册与证书到期提醒邮箱": "Email for ACME registration and expiry notices",
+"ACME 邮箱": "ACME email",
+"Admin API 地址": "Admin API address",
+"B / C 待命": "B / C on standby",
+"CEL 表达式匹配": "CEL expression matcher",
+"CSV（Excel / SQLite 导入）": "CSV (Excel / SQLite import)",
+"Caddy 二进制": "Caddy binary",
+"Caddy 二进制与托管": "Caddy binary & supervision",
+"Caddy 原生 log { format json } → 写文件 / 轮转；导出由 GUI 读取日志文件并过滤": "Native Caddy log { format json } → file / rotation; export reads and filters log files",
+"Caddy 可执行文件路径": "Caddy executable path",
+"Caddyfile · 语法提示已开启": "Caddyfile · syntax hints on",
+"CertMagic 自动申请与续订，到期前 30 天自动续期": "CertMagic obtains and renews automatically, 30 days before expiry",
+"DNS 解析器": "DNS resolver",
+"DNS-01 挑战": "DNS-01 challenge",
+"DNS-01 插件": "DNS-01 plugin",
+"HTTP 基础认证": "HTTP basic auth",
+"HTTPS · 自动续订": "HTTPS · auto-renew",
+"IP .8 → 固定 A": "IP .8 → pinned to A",
+"JSON access log → 本地 SQLite 聚合": "JSON access log → local SQLite aggregation",
+"JSON 访问日志": "JSON access log",
+"NDJSON（每行一条，便于再分析）": "NDJSON (one record per line, easy to re-analyze)",
+"P95 响应耗时": "P95 latency",
+"Prometheus 指标": "Prometheus metrics",
+"Release 分发 Full / Lite / Web 三个包：Full = GUI + 官方 Caddy 二进制同目录（可拆卸替换，非源码焊死）；Lite 只含 GUI；Web 为服务器常驻版。": "Releases ship Full / Lite / Web: Full = GUI + official Caddy binary side by side (replaceable, not compiled in); Lite = GUI only; Web = always-on server edition.",
+"SPA 刷新 404 时回退到 index.html": "Fall back to index.html on SPA refresh 404",
+"TLS / 证书设置": "TLS / certificate settings",
+"Top 请求路径": "Top request paths",
+"first · 主备故障转移": "first · active-standby failover",
+"gzip / zstd 压缩": "gzip / zstd compression",
+"ip_hash · 按客户端 IP 固定": "ip_hash · pinned by client IP",
+"least_conn · 最少连接": "least_conn · fewest connections",
+"round_robin · 轮询": "round_robin · round robin",
+"weighted_round_robin · 加权轮询": "weighted_round_robin · weighted",
+"① 基础表单 · 25 项": "① Basic form · 25 fields",
+"①→②→③ 依次循环": "①→②→③ in turn",
+"② 高级选项 · 18 项": "② Advanced options · 18 items",
+"③ 手写源码 · 全量 + 代码提示": "③ Raw source · full syntax + completion",
+"三层入口最终都生成同一份 JSON，走 /adapt 预检 → /load 热加载": "All three editors produce the same JSON, validated by /adapt then hot-loaded by /load",
+"三层只是不同输入方式，保存时统一转为 Caddy 原生 JSON，不会出现「表单和源码两套配置打架」。": "The three tiers are just different inputs; saving always converts to native Caddy JSON, so form and source never diverge.",
+"上游": "Upstream",
+"上游地址": "Upstream",
+"上游地址（多个用空格分隔）": "Upstream addresses (space separated)",
+"上游节点健康": "Upstream node health",
+"主动 /healthz · 10s": "Active /healthz · 10s",
+"主动健康检查": "Active health check",
+"主动健康检查路径": "Active health check path",
+"互斥路由组": "Mutually exclusive route group",
+"什么时候换下一层？": "When to move to the next tier?",
+"仅本机默认": "Loopback by default",
+"仅绑本机。此接口等同于 Caddy 的 root 权限，绝不能暴露到公网。": "Loopback only. This API equals Caddy root privileges and must never face the internet.",
+"优先查找同目录文件。升级 Caddy 时直接替换这个文件，GUI 无需重新编译。": "Looks next to the GUI first. To upgrade Caddy, just replace this file — no GUI rebuild needed.",
+"例如 /api/*": "e.g. /api/*",
+"保存并生效": "Save & apply",
+"保存顺序：备份快照 → /adapt 预检 → /load 热加载（零停机，失败自动回滚）": "Save order: snapshot → /adapt validate → /load hot reload (zero downtime, auto rollback)",
+"停止": "Stop",
+"健康 1": "Healthy 1",
+"健康检查端口": "Health check port",
+"健康检查间隔": "Health check interval",
+"允许后台 Web 监听（web）": "Allow background Web listener (web)",
+"全部": "All",
+"全部在线": "All online",
+"关闭": "Off",
+"关闭轮转压缩": "Disable rotation compression",
+"关闭面板时保持 Caddy 运行": "Keep Caddy running when panel closes",
+"内部重写": "Internal rewrite",
+"写入前自动快照": "Auto snapshot before write",
+"切换后需设置管理员密码 + Host/Origin 白名单": "Requires admin password + Host/Origin allowlist after enabling",
+"切换深色模式": "Toggle dark mode",
+"创建快照": "Create snapshot",
+"初始化配置": "Initial configuration",
+"到期": "Expires",
+"到期提醒邮箱": "Expiry reminder email",
+"剥离路径前缀": "Strip path prefix",
+"剩余": "Remaining",
+"历史轮转日志 .gz（roll_keep_for 90 天）": "Rotated archive .gz (roll_keep_for 90 days)",
+"压缩响应": "Compress responses",
+"压缩文本响应省带宽，图片视频等已压缩内容不重复压": "Compress text responses to save bandwidth; skips already-compressed media",
+"原生 JSON": "Native JSON",
+"参数": "Parameter",
+"反代必配 · 6 项": "Proxy essentials · 6 items",
+"反代配置 · 节点健康 · 访问统计": "Proxy · Node health · Analytics",
+"反向代理到上游": "Reverse proxy to upstream",
+"取反匹配器": "Negated matcher",
+"取消": "Cancel",
+"变更": "Change",
+"只信任指定代理送来的 X-Forwarded-*，统计量才准确": "Trust X-Forwarded-* only from listed proxies so analytics stay accurate",
+"只有命中该路径的请求才转发到上游；留空表示匹配整个域名。": "Only requests matching this path are forwarded; leave blank to match the whole domain.",
+"可信代理": "Trusted proxies",
+"可信代理 IP 段": "Trusted proxy CIDR",
+"可拆卸更换": "Replaceable",
+"可替换": "Replaceable",
+"同一 IP 不换机器": "Same IP stays on the same node",
+"同一个二进制，通过启动参数切换客户端 / Web 服务模式": "One binary switches between desktop / Web server mode via startup flags",
+"同一访客固定命中同一上游，适合有本地会话的服务": "Pins each visitor to one upstream; useful for services with local sessions",
+"后端服务地址，也支持 unix//tmp/app.sock、端口范围；多地址时由下面的策略分流。": "Backend address; also supports unix//tmp/app.sock and port ranges; multiple addresses are balanced below.",
+"后端连续报错先隔离一段时间，避免雪崩": "Isolates a backend after repeated errors to prevent cascading failures",
+"启动": "Start",
+"启动子进程时不弹黑框": "Hide the console window when spawning the child process",
+"启动用 caddy run --resume；关闭走 POST /stop": "Start with caddy run --resume; stop via POST /stop",
+"周一": "Mon",
+"周三": "Wed",
+"周二": "Tue",
+"周五": "Fri",
+"周六": "Sat",
+"周四": "Thu",
+"周日": "Sun",
+"命名匹配器示例": "Named matcher example",
+"回滚": "Rollback",
+"在线": "Online",
+"域名": "Domain",
+"基础字段（当前站点）": "Basic fields (current site)",
+"基础认证": "Basic auth",
+"填已解析到本机的域名。Caddy 会自动申请证书并续订，不用手动配 Certbot。": "Enter a domain resolving to this host. Caddy obtains and renews certificates automatically — no Certbot needed.",
+"外观：扁平": "Style: Flat",
+"外观：液态玻璃": "Style: Liquid glass",
+"外部认证": "Forward auth",
+"失败次数阈值": "Max failures",
+"失败重试": "Failure retries",
+"失败重试次数": "Retry count",
+"安全基线（不可关闭）": "Security baseline (always on)",
+"安全认证 · 2 项": "Auth & security · 2 items",
+"定期探测上游，失败自动摘除，配多上游时几乎必填": "Probes upstreams on a timer and removes failed ones; near-mandatory with multiple upstreams",
+"实时日志": "Live logs",
+"实时生成的配置": "Live generated config",
+"客户端模式（local）": "Desktop mode (local)",
+"客户端请求": "Client request",
+"导出日志 ▾": "Export logs ▾",
+"工作台": "Workspace",
+"左：Caddyfile（可读） · 右：原生 JSON（Admin API 实际执行）": "Left: Caddyfile (readable) · Right: native JSON (what Admin API executes)",
+"已停止": "Stopped",
+"已热加载 · 零停机": "Hot-loaded · zero downtime",
+"已签发": "Issued",
+"开启": "On",
+"开启 Web 模式时建议绑定内网 IP 或走 Caddy 反代 + HTTPS，绝不直接裸奔公网。": "In Web mode, bind to a LAN IP or put Caddy in front with HTTPS; never expose it directly to the internet.",
+"开放 Prometheus /metrics 并按 host 区分，便于告警": "Expose Prometheus /metrics tagged by host for alerting",
+"归档": "Archive",
+"当前连接数": "Active connections",
+"总览": "Overview",
+"托管站点": "Managed sites",
+"把认证交给 Authelia / Authentik 等统一登录服务": "Delegate auth to Authelia / Authentik or another SSO service",
+"按域名、路径、状态码、IP、UA 任意维度聚合": "Aggregate by host, path, status, IP, or user agent",
+"按域名匹配": "Match by host",
+"按域名指标": "Per-host metrics",
+"按当前筛选导出": "Export current filter",
+"按文件存在性回退": "Fall back by file existence",
+"按方法匹配": "Match by method",
+"按时间点轮转、保留 90 天；默认 gzip 压缩，此行可关闭": "Rotate at a fixed time, keep 90 days; gzip by default, this line disables it",
+"按来源 IP 匹配": "Match by remote IP",
+"按查询参数匹配": "Match by query",
+"按比例 3 : 2 : 1": "Ratio 3 : 2 : 1",
+"按真实客户端 IP 匹配": "Match by real client IP",
+"按请求数": "By request count",
+"按路径匹配": "Match by path",
+"掩码访客 IP、脱敏敏感请求头与查询参数": "Mask visitor IPs and redact sensitive headers and query params",
+"搜索域名或上游...": "Search domain or upstream...",
+"摘除 0": "Removed 0",
+"改写上游请求头": "Rewrite upstream request headers",
+"改写下游响应头": "Rewrite downstream response headers",
+"新增站点 dash.example.com": "Added site dash.example.com",
+"新建站点": "New site",
+"新建站点 / 反向代理": "New site / reverse proxy",
+"日": "d",
+"日志格式": "Log format",
+"日志脱敏": "Log redaction",
+"日志轮转与保留": "Log rotation & retention",
+"旧域名跳转、HSTS、CORS 头": "Legacy domain redirects, HSTS, CORS headers",
+"时间": "Time",
+"更换 / 选择文件": "Replace / choose file",
+"有序路由组": "Ordered route group",
+"未启用": "Disabled",
+"权重 1": "Weight 1",
+"权重 2": "Weight 2",
+"权重 3": "Weight 3",
+"来源": "Source",
+"来源：GET 127.0.0.1:2019/metrics → caddy_reverse_proxy_upstreams_healthy（1 健康 / 0 摘除）": "Source: GET 127.0.0.1:2019/metrics → caddy_reverse_proxy_upstreams_healthy (1 healthy / 0 removed)",
+"某台上游连接失败时自动换一台重试，减少偶发 502": "Automatically retries another upstream on failure to reduce transient 502s",
+"模式选择": "Mode selection",
+"正常全走 A": "All traffic to A normally",
+"每次写入前自动备份，配错一键回滚": "Auto backup before every write; one-click rollback",
+"每项控件的含义与分流效果直接显示在左侧，不用背语法": "Every option explains its effect on the left — no syntax to memorize",
+"没有匹配的站点": "No matching sites",
+"清空视图": "Clear view",
+"状态": "Status",
+"状态码分布": "Status code distribution",
+"由 GUI 启动 / 停止 Caddy": "Start / stop Caddy from the GUI",
+"监听地址": "Listen address",
+"直接返回响应": "Return static response",
+"立即探测": "Probe now",
+"站点与反代": "Sites & proxy",
+"站点域名": "Site domain",
+"站点数": "Sites",
+"站点根目录": "Site root",
+"站点请求量": "Requests by site",
+"站点速览": "Sites at a glance",
+"等效配置对照": "Equivalent config comparison",
+"签发": "Issued",
+"签发者": "Issuer",
+"签发证书 + 80→443 跳转，关闭则只提供 HTTP": "Issue certificate + 80→443 redirect; off serves HTTP only",
+"签泛域名证书，或 80 端口不可达时使用": "For wildcard certs or when port 80 is unreachable",
+"管理全部": "Manage all",
+"粘性会话": "Sticky sessions",
+"粘性会话 Cookie": "Sticky session cookie",
+"纯文本（含时间戳）": "Plain text (with timestamps)",
+"给内部接口或面板加用户名 + 密码保护（支持 Argon2id）": "Protect internal APIs or the panel with username + password (Argon2id supported)",
+"编辑": "Edit",
+"自动 HTTPS": "Auto HTTPS",
+"自动 HTTPS 证书": "Automatic HTTPS certificates",
+"自动续订": "Auto-renew",
+"表单": "Form",
+"表单之外的 Caddy 语法从这里透传": "Passthrough for Caddy syntax outside the form",
+"表单覆盖高频选项；复杂 matcher、认证、自定义响应等请用「设置 → 高级模式」。": "The form covers common options; use Settings → Advanced mode for complex matchers, auth, or custom responses.",
+"被动 fail_duration 30s": "Passive fail_duration 30s",
+"被动熔断": "Passive circuit breaking",
+"被动熔断窗口": "Passive failure window",
+"设置": "Settings",
+"设置响应头": "Set response headers",
+"访客 IP 占位符": "Visitor IP placeholder",
+"访问日志": "Access log",
+"访问统计": "Analytics",
+"证书": "Cert",
+"证书与 TLS": "Certs & TLS",
+"证书与观测 · 6 项": "Certs & observability · 6 items",
+"该域名已存在": "Domain already exists",
+"语法检查已开启": "Syntax checks enabled",
+"请填写域名": "Please enter a domain",
+"请求 Host 占位符": "Request Host placeholder",
+"请求与响应头改写": "Request & response header rewrite",
+"请求数": "Requests",
+"请求路径占位符": "Request path placeholder",
+"请求量与 P95 延迟": "Request volume & P95 latency",
+"请求量趋势": "Request trend",
+"读取 Caddy 轮转目录的 .gz 文件（仅允许日志目录内）": "Read .gz files from Caddy's rotation directory (restricted to the log dir)",
+"调整 api 负载均衡策略": "Changed api load-balancing policy",
+"负载均衡": "Load balancing",
+"负载均衡策略": "Load balancing policy",
+"跟随中": "Following",
+"路径匹配（可选）": "Path match (optional)",
+"路由与静态站 · 4 项": "Routing & static files · 4 items",
+"跳过指定路径日志": "Skip logging for matched paths",
+"转发前去掉 /api 前缀，后端无需改路由": "Strip /api before forwarding; backend routes stay unchanged",
+"较前一日": "vs. previous day",
+"输入指令时自动弹出候选，支持 Tab / Enter 补全；原型用内置字典，真实版接 Caddy LSP 获得诊断与悬停文档": "Type to see candidates with Tab / Enter completion; this demo uses a built-in dictionary, production connects to a Caddy LSP for diagnostics and hover docs",
+"输出结构化字段，供「访问统计」按域名、路径、IP 聚合": "Emits structured fields for Analytics by host, path, and IP",
+"运维": "Operations",
+"运行中": "Running",
+"运行模式与安全边界": "Run modes & security boundary",
+"近 24h": "Last 24h",
+"这 18 项来自 179 项清单中的「高频待补」；每一项都带用途说明和默认参数，改完看下方等效配置。": "These 18 items come from the frequent-options shortlist of 179; each has an explanation and default parameter, with equivalent config shown below.",
+"连续健康 12d": "Healthy for 12d",
+"连续健康 21d": "Healthy for 21d",
+"连续健康 30d": "Healthy for 30d",
+"连续健康 6d": "Healthy for 6d",
+"连续健康 9d": "Healthy for 9d",
+"选最闲的 B": "Picks the least busy: B",
+"透传 X-Forwarded-For、改 Host、补安全响应头": "Pass X-Forwarded-For, rewrite Host, add security headers",
+"避免误关窗口导致站点下线": "Avoids taking sites offline by closing the window",
+"配置快照": "Snapshots",
+"配置文档": "Config docs",
+"配置版本快照": "Configuration snapshots",
+"重定向": "Redirect",
+"重定向与响应头": "Redirects & headers",
+"重试时长": "Retry duration",
+"隐藏 Windows 控制台窗口": "Hide Windows console window",
+"需要健康检查、改请求头、认证、路径剥离等高频进阶项 → 切到「② 高级选项」。": "Need health checks, header rewrites, auth, or path stripping? Go to ② Advanced options.",
+"需要表单完全没有的指令、插件、复杂 matcher → 切到「③ 手写源码」，可覆盖 Caddy 100% 能力。": "Need directives, plugins, or matchers beyond the form? Use ③ Raw source for 100% of Caddy.",
+"静态文件托管": "Static file serving",
+"静态文件服务": "Static file server",
+"面板仅监听 127.0.0.1，打开浏览器或桌面窗口操作": "Panel listens on 127.0.0.1 only; open in browser or desktop window",
+"面板监听地址": "Panel listen address",
+"顺手托管前端构建产物或静态资源": "Also serve frontend build output or static assets",
+"预检 /adapt": "Validate /adapt",
+"预检不改动线上配置；加载失败时 Caddy 自动保留上一份可用配置。": "Validation does not change live config; on load failure Caddy keeps the last working config.",
+"预检失败时自动回滚上一份配置": "Roll back to previous config if validation fails",
+"高级模式": "Advanced mode",
+"高级配置": "Advanced config",
+"轮询": "Round robin",
+"最少连接": "Fewest connections",
+"最常用": "Most common",
+"繁忙服务推荐": "Best for busy services",
+"会话保持": "Session affinity",
+"主备故障转移": "Active-standby failover",
+"容灾": "Disaster recovery",
+"加权轮询": "Weighted round robin",
+"异构机器": "Heterogeneous hosts",
+"按 IP 固定": "IP pinning",
+"按权重比例分配：权重高的机器分到更多请求，例如 3 : 2 : 1。": "Split by weight: stronger hosts get more traffic, e.g. 3 : 2 : 1.",
+"按客户端 IP 做哈希，同一个访客始终打到同一台上游，不走形。": "Hashes client IP so each visitor always reaches the same upstream.",
+"平时全部流量给第一台 A；只有 A 连接失败时，才自动切到 B、C 顶上。": "All traffic goes to A normally; only when A fails does it fail over to B and C.",
+"请求按顺序依次发给 A → B → C → A，每台分到的数量几乎相同。": "Requests cycle A → B → C → A so every host gets an equal share.",
+"每次把新请求交给当前「正在处理的连接数最少」的那台，谁闲给谁。": "Sends each new request to the host with the fewest active connections.",
+"适用：一主一备、热备降级，或主库故障切只读副本。": "Use for active-standby, graceful degradation, or read-replica failover.",
+"适用：三台机器配置不一样，给性能强的多分活。": "Use when hosts have different capacity and stronger ones should take more load.",
+"适用：上游有本地缓存或本地 Session、且不方便共享的场景。": "Use when upstreams keep local caches or sessions that are hard to share.",
+"适用：多台性能相近、无登录会话的 API 或静态服务。": "Use for similar-capacity APIs or static services without login sessions.",
+"适用：请求耗时差异大（如行情查询、批量选股），避免慢请求堆在一台。": "Use when request duration varies widely (market quotes, batch screening) to avoid piling up on one host.",
+"健康检查": "Health check",
+"请求头改写": "Header rewrite",
+"申请中": "Issuing",
+"关于": "About",
+"关于 EasyCaddyUI": "About EasyCaddyUI",
+"项目定位、开源地址与责任边界": "Scope, repositories and responsibility boundary",
+"当前版本": "Current version",
+"作者 / 主要贡献者": "Author / Main contributor",
+"随附 Caddy 版本": "Bundled Caddy version",
+"管理页面许可证": "Management UI license",
+"开源地址": "Repositories",
+"责任边界与许可": "Responsibility boundary & license",
+"引用的开源项目": "Open-source credits",
+"均在 README / NOTICE 中列明": "Also listed in README / NOTICE",
+"项目": "Project",
+"用途": "Use",
+"许可证": "License",
+"底层 Web 服务器与反向代理（Full 包随附官方二进制）": "Underlying web server & reverse proxy (official binary in Full bundle)",
+"Caddy 内置 ACME 自动签发与续订引擎": "Caddy's built-in ACME issuance & renewal engine",
+"语法参考与补全字典依据（仅文档，未复制代码）": "Syntax reference & completion dictionary (docs only, no code copied)",
+"本项目原创图标与字标": "Original icon and wordmark of this project",
+"贡献者：TamKingsley（项目发起人与主要贡献者）。欢迎 Issue 与 PR，详见 CONTRIBUTING.md。": "Contributor: TamKingsley (creator & main contributor). Issues and PRs are welcome; see CONTRIBUTING.md.",
+"替换左下角 Caddy 二进制后点击「检测版本」，即可看到版本自动识别效果。": "Replace the Caddy binary and click \"Detect version\" to see automatic version recognition.",
+"更换文件": "Replace file",
+"检测版本": "Detect version",
+"官方合并包": "Official Full bundle",
+"自定义二进制": "Custom binary",
+"替换二进制并识别版本": "Replace binary & detect version",
+"替换并检测": "Replace & detect",
+"v2.11.9（Full 包随附）": "v2.11.9 (bundled in Full)",
+"演示：覆盖 caddy 文件后，实际后端执行 caddy version 解析 vX.Y.Z、计算 SHA-256，左下角立即刷新；GUI 不编译 Caddy 源码。": "Demo: after overwriting the caddy file, the real backend runs caddy version to parse vX.Y.Z and computes SHA-256, refreshing the bottom-left card; the GUI never compiles Caddy source.",
+"检测到 Caddy": "Detected Caddy",
+"贡献与版本识别": "Contributors & version detection",
+"完整许可与致谢见仓库 LICENSE、NOTICE 与 README。": "Full license and credits are in LICENSE, NOTICE and README."
+};
+const I18N_HTML_EN={
+"noteHealth": "Caddy has no native \"node list API\": active checks need <span class=\"mono\">health_uri</span> / <span class=\"mono\">health_port</span>, passive circuit breaking needs <span class=\"mono\">fail_duration</span>; state changes emit <span class=\"mono\">healthy</span> / <span class=\"mono\">unhealthy</span> events that the GUI can subscribe to for alerts.",
+"noteRollover": "Log rotation is native to Caddy: <span class=\"mono\">roll_size</span> (100 MiB default), <span class=\"mono\">roll_interval / roll_at</span>, <span class=\"mono\">roll_keep / roll_keep_for</span>, gzip by default; sensitive headers (Cookie / Authorization) are logged as <span class=\"mono\">REDACTED</span>, and <span class=\"mono\">format filter</span> adds IP masking and field redaction.",
+"noteSyntax": "<b>Syntax checks enabled</b>: live brace matching and top-level directive spelling → <span class=\"mono\">POST /adapt</span> real validation by Caddy before saving (live config untouched on failure) → community Caddy LSP in production for full diagnostics and hover docs. 179 offline reference entries built in; see <a onclick=\"go('settings')\" style=\"color:var(--primary);cursor:pointer\">Config docs</a>.",
+"noteSecurity": "· Caddy Admin <b>127.0.0.1:2019</b> + enforce_origin<br>· Dashboard login Argon2id + session cookie<br>· Host / Origin check + CSRF token against DNS rebinding<br>· Allowlisted binary path and log directory<br>· Snapshot before write + /adapt check + rollback on failure",
+"noteAboutBoundary": "Caddy core (HTTP / TLS / ACME / reverse proxy / logs / metrics) is maintained by upstream <a href=\"https://github.com/caddyserver/caddy\" target=\"_blank\" rel=\"noopener\">caddyserver/caddy</a>; the Full bundle simply ships the <strong>official Caddy v2.11.9 binary</strong> (Apache-2.0) unmodified, with no source changes or recompilation. EasyCaddyUI only serves the UI management layer — all underlying implementation is Caddy.",
+"noteAboutLicense": "The management UI and backend are licensed under Apache-2.0, matching Caddy. Full bundles must include Caddy's LICENSE and preserve copyright notices. <strong>Caddy®</strong> is a registered trademark of Stack Holdings GmbH; this is an independent community project not affiliated with the Caddy project."
+};
+const I18N_HTML_ZH={};
+document.querySelectorAll("[data-i18n-html]").forEach(el=>{I18N_HTML_ZH[el.dataset.i18nHtml]=el.innerHTML});
+function t(s){return (lang==="en"&&I18N_EN[s])?I18N_EN[s]:s}
+function fmtDays(v){
+  if(lang==="en"){const m=String(v).match(/^(\d+)\s*天$/);if(m)return m[1]+" days"}
+  return t(String(v));
+}
+function lintExtraBrace(n){return lang==="en"?`Line ${n}: unexpected "}"`:`第 ${n} 行：多余的 }`}
+function lintUnknownDir(n,tok){return lang==="en"?`Line ${n}: unrecognized top-level directive ${tok}`:`第 ${n} 行：未识别的顶层指令 ${tok}`}
+function lintUnclosed(d){return lang==="en"?`Unclosed braces (missing ${d} "}")`:`花括号未闭合（缺 ${d} 个 }）`}
+function applyLang(){
+  document.documentElement.lang=lang==="en"?"en":"zh-CN";
+  document.getElementById("docTitle").textContent=lang==="en"?"EasyCaddyUI · Dashboard Prototype":"EasyCaddyUI · 图形化管理面板原型";
+  document.querySelectorAll("[data-i18n]").forEach(el=>{el.textContent=t(el.dataset.i18n)});
+  document.querySelectorAll("[data-i18n-html]").forEach(el=>{const k=el.dataset.i18nHtml;el.innerHTML=lang==="en"?(I18N_HTML_EN[k]||I18N_HTML_ZH[k]):(I18N_HTML_ZH[k]||el.innerHTML)});
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el=>{el.placeholder=t(el.dataset.i18nPlaceholder)});
+  document.querySelectorAll("[data-i18n-title]").forEach(el=>{el.title=t(el.dataset.i18nTitle)});
+  document.getElementById("darkBtn").title=t("切换深色模式");
+}
+function setLang(l){
+  lang=l;
+  document.querySelectorAll("#langSeg button").forEach(b=>b.classList.toggle("on",(l==="zh"&&b.textContent==="中")||(l==="en"&&b.textContent==="EN")));
+  try{localStorage.setItem("ecu_lang",l)}catch(e){}
+  syncCaddyCard();renderTables();renderHealth();renderExplain();renderAdvOptions();syncAdvanced();updateDiag();
+  const seg=document.querySelector("#rangeSeg button.on");if(seg)seg.click();
+}
+function toggleDark(){
+  const on=document.body.classList.toggle("dark");
+  document.getElementById("darkIcon").innerHTML=on
+    ?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+    :'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
+  applyLang();
+  try{localStorage.setItem("ecu_dark",on?"1":"0")}catch(e){}
+}
+
+
+let sites=[
+  {domain:"quant.example.com",up:"127.0.0.1:8080",https:true,req:"86,210",status:"运行中",tls:"11 天"},
+  {domain:"api.example.com",up:"10.0.0.11:9000 · 10.0.0.12:9000",https:true,req:"31,405",status:"运行中",tls:"11 天"},
+  {domain:"local.dev",up:"127.0.0.1:5173",https:true,req:"8,912",status:"运行中",tls:"245 天"},
+  {domain:"static.example.com",up:"file_server /var/www",https:false,req:"1,903",status:"运行中",tls:"—"}
+];
+let running=true;
+const pages={overview:"总览",sites:"站点与反代",advanced:"高级配置",stats:"访问统计",logs:"实时日志",certs:"证书与 TLS",snapshots:"配置快照",settings:"设置",about:"关于"};
+
+function go(p){
+  document.querySelectorAll(".page").forEach(e=>e.classList.remove("active"));
+  document.getElementById("page-"+p).classList.add("active");
+  document.querySelectorAll(".nav-item").forEach(e=>e.classList.toggle("active",e.dataset.page===p));
+  document.getElementById("crumbTitle").textContent=t(pages[p]||p);
+  document.getElementById("crumbGroup").textContent=(["certs","snapshots","settings","about"].includes(p)?t("运维"):t("工作台"));
+  if(p==="advanced")syncAdvanced();
+}
+
+/* 可拆卸 Caddy 二进制：版本自动识别（真实后端执行 exec.Command(path,"version") 解析 vX.Y.Z + SHA-256） */
+let caddyInfo={path:"./caddy.exe",version:"v2.11.9",bundled:true,sha256:"8f2c4d91a0b7e3c5..."};
+function parseCaddyVersion(out){const m=String(out).match(/v(\d+)\.(\d+)\.(\d+)/);return m?"v"+m[1]+"."+m[2]+"."+m[3]:null}
+function syncCaddyCard(){
+  const ver=document.getElementById("binVer"),path=document.getElementById("binPath"),src=document.getElementById("binSource");
+  if(ver)ver.textContent=caddyInfo.version;
+  if(path)path.textContent=caddyInfo.path;
+  if(src)src.dataset.i18n=caddyInfo.bundled?"官方合并包":"自定义二进制";
+  const av=document.getElementById("aboutCaddyVer");if(av)av.textContent=caddyInfo.version;
+  applyLang();
+}
+function detectCaddyVersion(notify){
+  const inp=document.getElementById("caddyPath");
+  if(inp)caddyInfo.path=(inp.value||"./caddy.exe").trim();
+  // 与真实后端的差异仅限版本来源：此处用模拟二进制元数据，真实环境读取 `caddy version` 标准输出
+  const parsed=parseCaddyVersion(caddyInfo.version);
+  if(!parsed)return;
+  caddyInfo.version=parsed;
+  syncCaddyCard();
+  if(notify)pushLog("INFO",JSON.stringify({msg:lang==="en"?"Detected Caddy":"检测到 Caddy",binary:caddyInfo.path,version:caddyInfo.version,sha256:caddyInfo.sha256,api:"exec "+caddyInfo.path+" version"}));
+}
+function replaceCaddyBinary(){
+  const sel=document.getElementById("caddySimVer"),inp=document.getElementById("caddyPath");
+  const v=sel?sel.value:"v2.11.9";
+  if(inp)caddyInfo.path=(inp.value||"./caddy.exe").trim();
+  caddyInfo.version=v;
+  caddyInfo.bundled=(v==="v2.11.9"&&/caddy(\.exe)?$/i.test(caddyInfo.path));
+  caddyInfo.sha256=(v.replace(/\D/g,"")+"a19f3c72e0d45b81").slice(0,16)+"...";
+  detectCaddyVersion(true);
+}
+document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>go(b.dataset.page));
+
+function toggleCaddy(){
+  running=!running;
+  const badge=document.getElementById("statusBadge"),btn=document.getElementById("toggleBtn");
+  badge.className="status "+(running?"on":"off");
+  document.getElementById("statusText").dataset.i18n=running?"运行中":"已停止";
+  btn.dataset.i18n=running?"停止":"启动";
+  applyLang();
+  btn.className="btn "+(running?"btn-ghost":"btn-primary");
+  pushLog(running?"INFO":"WARN",running?'{"msg":"caddy run --resume","admin":"127.0.0.1:2019"}':'{"msg":"POST /stop","graceful":true}');
+}
+function toggleSwitch(el){el.classList.toggle("on")}
+
+function renderTables(){
+  document.getElementById("kpiSites").textContent=sites.length;
+  document.getElementById("navSiteCount").textContent=sites.length;
+  document.getElementById("siteTotalTag").textContent=sites.length+t(" 个站点");
+  document.getElementById("overviewRows").innerHTML=sites.map(s=>`<tr>
+    <td><div class="domain">${s.domain}</div><div class="sub">${s.https?t("自动 HTTPS"):"HTTP"}</div></td>
+    <td class="mono">${s.up}</td>
+    <td>${s.https?'<span class="tag tag-green">'+t("已签发")+'</span>':'<span class="tag tag-gray">'+t("未启用")+'</span>'}</td>
+    <td class="mono">${s.req}</td>
+    <td><span class="tag ${running?'tag-green':'tag-gray'}">${running?t(s.status):t("已停止")}</span></td>
+    <td><button class="icon-btn" title="${t("编辑")}" onclick="openModal('${s.domain}','${s.up}')">/</button></td></tr>`).join("");
+  renderSites("");
+}
+function renderSites(q=""){
+  const list=sites.filter(s=>!q||s.domain.includes(q)||s.up.includes(q));
+  document.getElementById("siteGrid").innerHTML=list.map(s=>`<div class="card site-card">
+    <div class="site-top"><div><div class="site-name">${s.domain}</div><div class="sub" style="margin-top:2px">${s.https?t("HTTPS · 自动续订"):"HTTP"}</div></div><span class="tag ${running?'tag-green':'tag-gray'}">${running?t("在线"):t("已停止")}</span></div>
+    <div class="site-up">→ ${s.up}</div>
+    <div class="site-meta"><span>24h <b>${s.req}</b></span><span>${t("证书")} <b>${fmtDays(s.tls)}</b></span><span>P95 <b>38ms</b></span></div>
+  </div>`).join("")||'<div class="note">'+t("没有匹配的站点")+'</div>';
+}
+
+function chartSVG(vals,labels,color,height=162){
+  const W=640,H=height,pl=36,pr=10,pt=10,pb=24,max=Math.max(...vals)*1.15;
+  const pts=vals.map((v,i)=>[pl+i*(W-pl-pr)/(vals.length-1),pt+(H-pt-pb)*(1-v/max)]);
+  const line=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+  let g="";
+  for(let i=0;i<=3;i++){const y=pt+(H-pt-pb)*i/3;g+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${pl-6}" y="${y+3}" text-anchor="end" font-size="10" fill="var(--text-3)">${Math.round(max*(3-i)/3/1000)}k</text>`}
+  let x="";
+  labels.forEach((l,i)=>{if(i%Math.ceil(labels.length/6)===0)x+=`<text x="${pts[i][0].toFixed(1)}" y="${H-5}" text-anchor="middle" font-size="10" fill="var(--text-3)">${l}</text>`});
+  return `<svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block">${g}<path d="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>${x}</svg>`;
+}
+const series24=[3.2,2.8,2.4,2.1,2.6,4.1,6.3,7.8,8.2,7.5,7.1,7.9,8.6,8.1,7.6,8.4,9.2,8.7,7.3,6.1,5.2,4.8,4.1,3.6];
+const labels24=Array.from({length:24},(_,i)=>i+":00");
+function setRange(el){document.querySelectorAll("#rangeSeg button").forEach(b=>b.classList.remove("on"));el.classList.add("on");const r=el.textContent;
+  const v=r==="24h"?series24:r==="7d"?[88,92,95,101,98,110,118]:[72,76,81,79,88,92,94,101,105,99,108,112,118,121,115,119,126,124,128,122,126,130,127,128];
+  const l=r==="24h"?labels24:r==="7d"?[t("周一"),t("周二"),t("周三"),t("周四"),t("周五"),t("周六"),t("周日")]:Array.from({length:24},(_,i)=>i+1+t("日"));
+  document.getElementById("trendChart").innerHTML=chartSVG(v,l,"var(--primary)");}
+document.getElementById("trendChart").innerHTML=chartSVG(series24,labels24,"var(--primary)");
+document.getElementById("statsChart").innerHTML=chartSVG(series24,labels24,"var(--primary)",180);
+const paths=[["/api/v1/quote",34210],["/api/v1/kline",28740],["/api/v1/screen",19480],["/static/app.js",12310],["/healthz",9870]];
+document.getElementById("topPaths").innerHTML=paths.map(([p,n])=>`<div class="bar-row"><div class="bar-path" title="${p}">${p}</div><div class="bar-track"><div class="bar-fill" style="width:${n/34210*100}%"></div></div><div class="bar-num">${(n/1000).toFixed(1)}k</div></div>`).join("");
+const doms=[["quant.example.com",86],["api.example.com",31],["local.dev",9],["static.example.com",2]];
+document.getElementById("topDomains").innerHTML=doms.map(([d,n])=>`<div class="bar-row"><div class="bar-path" title="${d}">${d}</div><div class="bar-track"><div class="bar-fill" style="width:${n/86*100}%;background:var(--green)"></div></div><div class="bar-num">${n}k</div></div>`).join("");
+
+let logs=[];
+function now(){const d=new Date();return d.toTimeString().slice(0,8)+"."+String(d.getMilliseconds()).padStart(3,"0")}
+function pushLog(lvl,json){logs.unshift({ts:now(),lvl,json});if(logs.length>60)logs.pop();renderLogs()}
+function renderLogs(){document.getElementById("console").innerHTML=logs.map(l=>`<div class="log-line"><span class="log-ts">${l.ts}</span> <span class="log-lvl-${l.lvl}">${l.lvl}</span> ${highlight(l.json)}</div>`).join("")}
+function highlight(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"([^"]+)":/g,'<span class="log-key">"$1"</span>:').replace(/: "([^"]*)"/g,': <span class="log-str">"$1"</span>').replace(/: (\d+)/g,': <span class="log-num">$1</span>')}
+function clearLogs(){logs=[];renderLogs()}
+function setGlass(on){
+  document.body.classList.toggle("glass",on);
+  const b=document.getElementById("themeBtn");
+  b.dataset.i18n=on?"外观：液态玻璃":"外观：扁平";
+  applyLang();
+}
+function toggleTheme(){
+  const on=!document.body.classList.contains("glass");
+  setGlass(on);
+  try{localStorage.setItem("ecu_glass",on?"1":"0")}catch(e){}
+}
+
+/* 上游节点健康：对应 GET /metrics 中的 caddy_reverse_proxy_upstreams_healthy */
+const NODES=[
+  {addr:"127.0.0.1:8080",site:"quant.example.com",up:true,rate:99.8,check:"主动 /healthz · 10s",since:"连续健康 12d"},
+  {addr:"127.0.0.1:8081",site:"quant.example.com",up:true,rate:99.6,check:"主动 /healthz · 10s",since:"连续健康 9d"},
+  {addr:"10.0.0.11:9000",site:"api.example.com",up:true,rate:99.9,check:"被动 fail_duration 30s",since:"连续健康 21d"},
+  {addr:"10.0.0.12:9000",site:"api.example.com",up:true,rate:99.4,check:"被动 fail_duration 30s",since:"连续健康 6d"},
+  {addr:"10.0.0.13:9000",site:"api.example.com",up:false,rate:41.2,check:"主动 /healthz · 10s",since:"09:14 摘除"},
+  {addr:"127.0.0.1:3000",site:"local.dev",up:true,rate:100,check:"tls internal",since:"连续健康 30d"}
+];
+function renderHealth(){
+  document.getElementById("healthGrid").innerHTML=NODES.map(n=>`<div class="node ${n.up?"":"down"}">
+    <div class="node-top"><span class="node-addr">${n.addr}</span><span class="tag ${n.up?"tag-green":"tag-red"}">${n.up?t("健康 1"):t("摘除 0")}</span></div>
+    <div class="node-site">${n.site}</div>
+    <div class="hbar"><i style="width:${n.rate}%"></i></div>
+    <div class="node-foot"><span>${t(n.check)}</span><span>${n.rate.toFixed(1)}%</span></div>
+    <div class="node-foot" style="margin-top:4px;padding-top:0;border:none"><span>${t(n.since)}</span><span class="mono">1 / 0</span></div>
+  </div>`).join("");
+}
+function refreshHealth(){
+  pushLog("INFO",`{"level":"info","msg":"health probe","metric":"caddy_reverse_proxy_upstreams_healthy","healthy":5,"unhealthy":1,"source":"127.0.0.1:2019/metrics"}`);
+  renderHealth();
+}
+function toggleExport(e){e.stopPropagation();document.getElementById("exportMenu").classList.toggle("open")}
+document.addEventListener("click",()=>document.getElementById("exportMenu").classList.remove("open"));
+function exportLogs(kind){
+  document.getElementById("exportMenu").classList.remove("open");
+  const rows=logs.slice().reverse();
+  const stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+  let text="",ext="ndjson",mime="application/x-ndjson";
+  if(kind==="archive"){ext="gz";mime="application/gzip";pushLog("INFO",`{"level":"info","msg":"export archive","file":"caddy-access-${stamp}.log.gz","note":t("读取 Caddy 轮转目录的 .gz 文件（仅允许日志目录内）")}`);return}
+  if(kind==="csv"){ext="csv";mime="text/csv";text="time,level,json\n"+rows.map(r=>`${r.ts},${r.lvl},"${r.json.replace(/"/g,'""')}"`).join("\n")}
+  else if(kind==="txt"){ext="txt";mime="text/plain";text=rows.map(r=>`${r.ts} ${r.lvl} ${r.json}`).join("\n")}
+  else{text=rows.map(r=>r.json).join("\n")}
+  const blob=new Blob([text],{type:mime}),a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=`easycaddyui-access-${stamp}.${ext}`;a.click();URL.revokeObjectURL(a.href);
+  pushLog("INFO",`{"level":"info","msg":"log exported","format":"${kind}","rows":${rows.length}}`);
+}
+for(let i=0;i<8;i++){
+  const d=["quant.example.com","api.example.com","local.dev"][i%3],code=[200,200,200,304,200,404,200,200][i],ms=[18,32,41,9,27,12,55,22][i];
+  pushLog(i===5?"WARN":"INFO",`{"level":"info","request":{"host":"${d}","method":"GET","uri":"/api/v1/quote"},"status":${code},"duration":${ms},"size":${1200+i*317}}`);
+}
+
+/* 负载均衡策略说明 + 请求分流示意图 */
+function svgWrap(inner){return `<div class="diagram"><svg width="100%" viewBox="0 0 340 128" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10">
+  <rect x="6" y="49" width="66" height="30" rx="4" fill="var(--primary-soft)" stroke="#0b74b0" stroke-width=".8"/>
+  <text x="39" y="68" text-anchor="middle" fill="var(--primary)" font-weight="600">${t("客户端请求")}</text>
+  ${inner}
+  <rect x="256" y="8" width="78" height="28" rx="4" fill="var(--surface-2)" stroke="var(--line-strong)" stroke-width=".8"/>
+  <rect x="256" y="50" width="78" height="28" rx="4" fill="var(--surface-2)" stroke="var(--line-strong)" stroke-width=".8"/>
+  <rect x="256" y="92" width="78" height="28" rx="4" fill="var(--surface-2)" stroke="var(--line-strong)" stroke-width=".8"/>
+  <text x="295" y="26" text-anchor="middle" fill="var(--text)" font-weight="600">A :8080</text>
+  <text x="295" y="68" text-anchor="middle" fill="var(--text)" font-weight="600">B :8081</text>
+  <text x="295" y="110" text-anchor="middle" fill="var(--text)" font-weight="600">C :8082</text>
+</svg></div>`}
+const A="var(--primary)",MUTED="var(--line-strong)";
+const P={
+  round_robin:{name:"轮询",tag:"最常用",
+    desc:"请求按顺序依次发给 A → B → C → A，每台分到的数量几乎相同。",
+    scene:"适用：多台性能相近、无登录会话的 API 或静态服务。",
+    svg:()=>svgWrap(`
+      <path d="M72 62 C160 62 180 22 254 22" fill="none" stroke="${A}" stroke-width="1.8"/>
+      <path d="M72 64 C160 64 180 64 254 64" fill="none" stroke="${A}" stroke-width="1.8"/>
+      <path d="M72 66 C160 66 180 106 254 106" fill="none" stroke="${A}" stroke-width="1.8"/>
+      <text x="150" y="18" text-anchor="middle" fill="var(--text-2)">${t("①→②→③ 依次循环")}</text>
+      <text x="150" y="120" text-anchor="middle" fill="var(--text-3)">1 : 1 : 1</text>`)},
+  least_conn:{name:"最少连接",tag:"繁忙服务推荐",
+    desc:"每次把新请求交给当前「正在处理的连接数最少」的那台，谁闲给谁。",
+    scene:"适用：请求耗时差异大（如行情查询、批量选股），避免慢请求堆在一台。",
+    svg:()=>svgWrap(`
+      <path d="M72 62 C160 62 180 22 254 22" fill="none" stroke="${MUTED}" stroke-width="1" stroke-dasharray="3 3"/>
+      <path d="M72 64 C160 64 180 64 254 64" fill="none" stroke="${A}" stroke-width="2.6"/>
+      <path d="M72 66 C160 66 180 106 254 106" fill="none" stroke="${MUTED}" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="340" y="12" text-anchor="end" fill="var(--text-3)" font-size="9">${t("当前连接数")}</text>
+      <text x="340" y="24" text-anchor="end" fill="var(--text-3)" font-size="9">A 9 · B 2 · C 5</text>
+      <text x="150" y="120" text-anchor="middle" fill="var(--primary)" font-weight="600">${t("选最闲的 B")}</text>`)},
+  ip_hash:{name:"按 IP 固定",tag:"会话保持",
+    desc:"按客户端 IP 做哈希，同一个访客始终打到同一台上游，不走形。",
+    scene:"适用：上游有本地缓存或本地 Session、且不方便共享的场景。",
+    svg:()=>svgWrap(`
+      <path d="M72 62 C160 62 180 22 254 22" fill="none" stroke="${A}" stroke-width="2.2"/>
+      <path d="M72 64 C160 64 180 64 254 64" fill="none" stroke="${MUTED}" stroke-width="1" stroke-dasharray="3 3"/>
+      <path d="M72 66 C160 66 180 106 254 106" fill="none" stroke="${MUTED}" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="150" y="20" text-anchor="middle" fill="var(--primary)" font-weight="600">${t("IP .8 → 固定 A")}</text>
+      <text x="150" y="120" text-anchor="middle" fill="var(--text-3)">${t("同一 IP 不换机器")}</text>`)},
+  first:{name:"主备故障转移",tag:"容灾",
+    desc:"平时全部流量给第一台 A；只有 A 连接失败时，才自动切到 B、C 顶上。",
+    scene:"适用：一主一备、热备降级，或主库故障切只读副本。",
+    svg:()=>svgWrap(`
+      <path d="M72 62 C160 62 180 22 254 22" fill="none" stroke="${A}" stroke-width="2.6"/>
+      <path d="M72 64 C160 64 180 64 254 64" fill="none" stroke="${MUTED}" stroke-width="1" stroke-dasharray="3 3"/>
+      <path d="M72 66 C160 66 180 106 254 106" fill="none" stroke="${MUTED}" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="150" y="20" text-anchor="middle" fill="var(--primary)" font-weight="600">${t("正常全走 A")}</text>
+      <text x="150" y="84" text-anchor="middle" fill="var(--text-3)">${t("B / C 待命")}</text>
+      <text x="150" y="120" text-anchor="middle" fill="var(--text-3)">${t("A 挂了才启用备机")}</text>`)},
+  weighted_round_robin:{name:"加权轮询",tag:"异构机器",
+    desc:"按权重比例分配：权重高的机器分到更多请求，例如 3 : 2 : 1。",
+    scene:"适用：三台机器配置不一样，给性能强的多分活。",
+    svg:()=>svgWrap(`
+      <path d="M72 62 C160 62 180 22 254 22" fill="none" stroke="${A}" stroke-width="3.2"/>
+      <path d="M72 64 C160 64 180 64 254 64" fill="none" stroke="${A}" stroke-width="2"/>
+      <path d="M72 66 C160 66 180 106 254 106" fill="none" stroke="${A}" stroke-width="1.1"/>
+      <text x="180" y="20" text-anchor="middle" fill="var(--primary)" font-weight="600">${t("权重 3")}</text>
+      <text x="180" y="62" text-anchor="middle" fill="var(--primary)" font-weight="600">${t("权重 2")}</text>
+      <text x="180" y="110" text-anchor="middle" fill="var(--primary)" font-weight="600">${t("权重 1")}</text>
+      <text x="150" y="124" text-anchor="middle" fill="var(--text-3)">${t("按比例 3 : 2 : 1")}</text>`)}
+};
+function renderExplain(){
+  const k=document.getElementById("fLb").value,p=P[k];
+  document.getElementById("lbExplain").innerHTML=`
+    <div class="explain-head"><span>${t(p.name)}</span><span class="tag tag-blue">${t(p.tag)}</span><span class="mono sub" style="margin-left:auto">${k}</span></div>
+    <p>${t(p.desc)}</p><p class="scene">${t(p.scene)}</p>${p.svg()}`;
+}
+
+function openModal(domain,up){
+  if(domain){document.getElementById("fDomain").value=domain;document.getElementById("fUpstream").value=up||"127.0.0.1:8080"}
+  renderExplain();previewJSON();document.getElementById("mask").classList.add("show");
+}
+function closeModal(){document.getElementById("mask").classList.remove("show")}
+document.getElementById("mask").onclick=e=>{if(e.target.id==="mask")closeModal()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
+
+function esc(s){return s.replace(/</g,"&lt;")}
+function previewJSON(){
+  const d=document.getElementById("fDomain").value.trim()||"site.example.com";
+  const ups=document.getElementById("fUpstream").value.trim().split(/\s+/).filter(Boolean);
+  const lb=document.getElementById("fLb").value;
+  const path=document.getElementById("fPath").value.trim();
+  const sw=document.querySelectorAll(".modal-left .switch");
+  const enc=sw[2].classList.contains("on"),log=sw[1].classList.contains("on");
+  let txt=`${d} {\n`;
+  if(path)txt+=`    @match path ${path}\n    handle @match {\n        `;
+  else txt+="    ";
+  txt+=`reverse_proxy ${ups.join(" ")} {\n        lb_policy ${lb}\n    }\n`;
+  if(path)txt+="    }\n";
+  if(enc)txt+="    encode zstd gzip\n";
+  if(log)txt+="    log {\n        format json\n    }\n";
+  txt+="}";
+  document.getElementById("jsonPreview").innerHTML='<span class="code-cm">'+t("# 预览：保存时先 /adapt 预检，再 /load 热加载")+'</span>\n'+esc(txt).replace(/(reverse_proxy|lb_policy|encode|log|format|handle|path)/g,'<span class="code-key">$1</span>').replace(/(zstd|gzip|json|round_robin|least_conn|ip_hash|first|weighted_round_robin)/g,'<span class="code-str">$1</span>');
+}
+document.getElementById("fLb").addEventListener("change",()=>{renderExplain();previewJSON()});
+function addSite(){
+  const d=document.getElementById("fDomain").value.trim(),u=document.getElementById("fUpstream").value.trim();
+  if(!d){alert(t("请填写域名"));return}
+  if(sites.some(s=>s.domain===d)){alert(t("该域名已存在"));return}
+  sites.unshift({domain:d,up:u,https:true,req:"0",status:"运行中",tls:"申请中"});
+  renderTables();closeModal();
+  pushLog("INFO",`{"msg":"config loaded","domain":"${d}","admin":"POST /load","downtime":0,"snapshot":true}`);
+}
+renderExplain();previewJSON();renderTables();renderLogs();renderHealth();
+
+/* ---------- 高级配置：18 项 + 三层编辑器 ---------- */
+const ADV_GROUPS=[
+ {title:"反代必配 · 6 项",items:[
+  {n:"主动健康检查",c:"health_uri / health_port",d:"定期探测上游，失败自动摘除，配多上游时几乎必填",p:"/healthz",on:true},
+  {n:"被动熔断",c:"fail_duration / max_fails",d:"后端连续报错先隔离一段时间，避免雪崩",p:"30s / 3",on:true},
+  {n:"请求与响应头改写",c:"header_up / header_down",d:"透传 X-Forwarded-For、改 Host、补安全响应头",p:"X-Forwarded-For",on:false},
+  {n:"可信代理",c:"trusted_proxies",d:"只信任指定代理送来的 X-Forwarded-*，统计量才准确",p:"192.168.1.0/24",on:false},
+  {n:"失败重试",c:"lb_retries / lb_try_duration",d:"某台上游连接失败时自动换一台重试，减少偶发 502",p:"2 / 5s",on:true},
+  {n:"粘性会话",c:"cookie [name]",d:"同一访客固定命中同一上游，适合有本地会话的服务",p:"session",on:false}
+ ]},
+ {title:"路由与静态站 · 4 项",items:[
+  {n:"剥离路径前缀",c:"handle_path",d:"转发前去掉 /api 前缀，后端无需改路由",p:"/api/*",on:false},
+  {n:"内部重写",c:"rewrite / try_files",d:"SPA 刷新 404 时回退到 index.html",p:"/index.html",on:false},
+  {n:"重定向与响应头",c:"redir / header",d:"旧域名跳转、HSTS、CORS 头",p:"308 https://{host}{uri}",on:false},
+  {n:"静态文件托管",c:"root + file_server",d:"顺手托管前端构建产物或静态资源",p:"/var/www",on:false}
+ ]},
+ {title:"安全认证 · 2 项",items:[
+  {n:"基础认证",c:"basic_auth",d:"给内部接口或面板加用户名 + 密码保护（支持 Argon2id）",p:"admin / $2a$10$...",on:false},
+  {n:"外部认证",c:"forward_auth",d:"把认证交给 Authelia / Authentik 等统一登录服务",p:"https://auth.local",on:false}
+ ]},
+ {title:"证书与观测 · 6 项",items:[
+  {n:"DNS-01 挑战",c:"acme_dns / dns",d:"签泛域名证书，或 80 端口不可达时使用",p:"alidns",on:false},
+  {n:"到期提醒邮箱",c:"email",d:"ACME 注册与证书到期提醒邮箱",p:"me@example.com",on:false},
+  {n:"DNS 解析器",c:"tls_resolvers",d:"2.11.2 新增，指定 DNS 挑战使用的解析器",p:"223.5.5.5",on:false},
+  {n:"按域名指标",c:"metrics { per_host }",d:"开放 Prometheus /metrics 并按 host 区分，便于告警",p:":2019/metrics",on:false},
+  {n:"日志脱敏",c:"format filter / ip_mask",d:"掩码访客 IP、脱敏敏感请求头与查询参数",p:"request>client_ip ip_mask 16 32",on:false},
+  {n:"日志轮转与保留",c:"roll_at / roll_uncompressed",d:"按时间点轮转、保留 90 天；默认 gzip 压缩，此行可关闭",p:"roll_at 00:00",on:true}
+ ]}
+];
+const ADV_OPTS=ADV_GROUPS.flatMap(g=>g.items);
+function renderAdvOptions(){
+  let h="",i=0;
+  ADV_GROUPS.forEach(g=>{
+    h+=`<div class="opt-group-title">${t(g.title)}</div><div class="opt-grid">`;
+    g.items.forEach(o=>{
+      h+=`<div class="opt ${o.on?"":"off"}" id="opt_${i}"><div class="opt-top"><b>${t(o.n)}</b><div style="display:flex;align-items:center;gap:8px"><span class="mono">${o.c}</span><div class="switch ${o.on?"on":""}" onclick="toggleAdvOpt(${i},this)"></div></div></div><p>${t(o.d)}</p><input class="param" value="${o.p}" oninput="ADV_OPTS[${i}].p=this.value;syncAdvanced()" placeholder="${t("参数")}"></div>`;
+      i++;
+    });
+    h+="</div>";
+  });
+  document.getElementById("advOptions").innerHTML=h;
+}
+function toggleAdvOpt(i,el){
+  el.classList.toggle("on");ADV_OPTS[i].on=el.classList.contains("on");
+  document.getElementById("opt_"+i).classList.toggle("off",!ADV_OPTS[i].on);
+  syncAdvanced();
+}
+document.getElementById("advTabs").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-tier]");if(!b)return;
+  document.querySelectorAll("#advTabs button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
+  document.querySelectorAll(".tier").forEach(x=>x.classList.remove("on"));
+  document.getElementById("tier-"+b.dataset.tier).classList.add("on");
+  if(b.dataset.tier==="source"&&!document.getElementById("advCode").value)document.getElementById("advCode").value=buildCaddy();
+  syncAdvanced();
+});
+function escCode(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+function buildCaddy(){
+  const s=sites.find(x=>x.domain===document.getElementById("advSite").value)||sites[0];
+  let t=`${s.domain} {\n    reverse_proxy ${s.up.replace(/ · /g," ")} {\n        lb_policy least_conn\n`;
+  ADV_OPTS.forEach(o=>{if(o.on)t+=`        ${o.c.split(" / ")[0]} ${o.p}\n`});
+  t+="    }\n    encode zstd gzip\n    log {\n        format json\n    }\n}";
+  return t;
+}
+function buildJSON(){
+  const s=sites.find(x=>x.domain===document.getElementById("advSite").value)||sites[0];
+  const enabled=ADV_OPTS.filter(o=>o.on).map(o=>o.c.split(" / ")[0]);
+  const proxy={handler:"reverse_proxy",upstreams:s.up.split(/[\s·]+/).filter(Boolean).map(a=>({dial:a})),lb_policy:"least_conn"};
+  if(enabled.includes("health_uri"))proxy.health_checks={path:"/healthz",interval:"10s"};
+  if(enabled.includes("lb_retries"))proxy.lb_retries=2;
+  const cfg={apps:{http:{servers:{srv0:{listen:[":443"],routes:[{match:[{host:[s.domain]}],handle:[proxy,{handler:"encode",encodings:["zstd","gzip"]},{handler:"log",format:"json"}]}]}}}}};
+  return JSON.stringify(cfg,null,2);
+}
+function syncAdvanced(){
+  const sel=document.getElementById("advSite");
+  if(!sel.options.length)sites.forEach(s=>sel.add(new Option(s.domain,s.domain)));
+  else if(!sites.some(s=>s.domain===sel.value))sel.value=sites[0].domain;
+  const s=sites.find(x=>x.domain===sel.value)||sites[0];
+  document.getElementById("advBasicView").innerHTML=`<div class="donut-stat"><span>${t("域名")}</span><b class="mono">${s.domain}</b></div><div class="donut-stat"><span>${t("上游地址")}</span><b class="mono">${s.up}</b></div><div class="donut-stat"><span>${t("自动 HTTPS")}</span><b>${s.https?t("开启"):t("关闭")}</b></div><div class="donut-stat"><span>${t("负载均衡")}</span><b class="mono">least_conn</b></div><div class="donut-stat"><span>${t("访问日志")}</span><b class="mono">format json</b></div>`;
+  const tier=document.querySelector("#advTabs button.on").dataset.tier;
+  const caddy=tier==="source"?(document.getElementById("advCode").value||buildCaddy()):buildCaddy();
+  document.getElementById("advCaddyfile").innerHTML='<span class="code-cm">'+t("# Caddyfile（可读写法）")+'</span>\n'+escCode(caddy);
+  document.getElementById("advJSON").innerHTML='<span class="code-cm">'+t("// 原生 JSON（POST /adapt 产出，POST /load 执行）")+'</span>\n'+escCode(buildJSON(caddy));
+  if(tier==="source")updateLines();
+}
+function updateLines(){
+  const n=document.getElementById("advCode").value.split("\n").length;
+  document.getElementById("advLines").textContent=Array.from({length:n},(_,i)=>i+1).join("\n");
+}
+const ADV_DICT=[
+ ["reverse_proxy","反向代理到上游"],["lb_policy","负载均衡策略"],["health_uri","主动健康检查路径"],["health_port","健康检查端口"],
+ ["health_interval","健康检查间隔"],["fail_duration","被动熔断窗口"],["max_fails","失败次数阈值"],["header_up","改写上游请求头"],
+ ["header_down","改写下游响应头"],["trusted_proxies","可信代理 IP 段"],["lb_retries","失败重试次数"],["lb_try_duration","重试时长"],
+ ["cookie","粘性会话 Cookie"],["handle_path","剥离路径前缀"],["handle","互斥路由组"],["route","有序路由组"],["rewrite","内部重写"],
+ ["try_files","按文件存在性回退"],["root","站点根目录"],["file_server","静态文件服务"],["redir","重定向"],["header","设置响应头"],
+ ["respond","直接返回响应"],["basic_auth","HTTP 基础认证"],["forward_auth","外部认证"],["encode","压缩响应"],["log","访问日志"],
+ ["log_skip","跳过指定路径日志"],["metrics","Prometheus 指标"],["tls","TLS / 证书设置"],["bind","监听地址"],["acme_dns","DNS-01 插件"],
+ ["tls_resolvers","DNS 解析器"],["email","ACME 邮箱"],["roll_uncompressed","关闭轮转压缩"],["format","日志格式"],
+ ["host","按域名匹配"],["path","按路径匹配"],["method","按方法匹配"],["query","按查询参数匹配"],["remote_ip","按来源 IP 匹配"],
+ ["client_ip","按真实客户端 IP 匹配"],["expression","CEL 表达式匹配"],["not","取反匹配器"],["@api","命名匹配器示例"],
+ ["{http.request.host}","请求 Host 占位符"],["{http.request.uri.path}","请求路径占位符"],["{http.request.remote.host}","访客 IP 占位符"]
+];
+let sugItems=[],sugStart=0,sugIndex=0;
+function lintCaddy(code){
+  const errs=[],warns=[];let depth=0;
+  code.split("\n").forEach((raw,i)=>{
+    const line=raw.trim(),n=i+1;
+    if(!line||line.startsWith("#"))return;
+    for(const ch of line){
+      if(ch==="{")depth++;
+      else if(ch==="}"){depth--;if(depth<0){errs.push(lintExtraBrace(n));depth=0}}
+    }
+    const indent=(raw.match(/^\s*/)||[""])[0].length;
+    if(indent===0&&!line.startsWith("{")&&!line.startsWith("}")){
+      const tok=line.split(/[\s{]+/)[0];
+      if(!tok.startsWith("@")&&!tok.includes("*")&&!tok.includes(".")&&!ADV_DICT.some(x=>x[0]===tok)){
+        warns.push(lintUnknownDir(n,tok));
+      }
+    }
+  });
+  if(depth>0)errs.push(lintUnclosed(depth));
+  return {errs,warns};
+}
+function updateDiag(){
+  const r=lintCaddy(document.getElementById("advCode").value);
+  const el=document.getElementById("advDiag");
+  if(r.errs.length)el.textContent=r.errs.length+" error · "+r.errs[0];
+  else if(r.warns.length)el.textContent="0 errors · "+r.warns.length+" warning · "+r.warns[0];
+  else el.textContent=t("0 errors · 花括号配对 ✓ · 待 /adapt 预检");
+}
+function onAdvCode(){
+  updateLines();updateDiag();syncAdvanced();
+  const ta=document.getElementById("advCode"),pos=ta.selectionStart,before=ta.value.slice(0,pos);
+  const m=before.match(/([a-zA-Z_@{}][a-zA-Z_0-9.{}-]*)$/);
+  const box=document.getElementById("advSuggest");
+  if(!m||m[1].length<2){box.classList.remove("show");return}
+  const q=m[1].toLowerCase();
+  sugItems=ADV_DICT.filter(x=>x[0].toLowerCase().includes(q)).slice(0,8);
+  sugStart=pos-m[1].length;sugIndex=0;
+  if(!sugItems.length){box.classList.remove("show");return}
+  box.innerHTML=sugItems.map((x,i)=>`<div class="suggest-item ${i===0?"sel":""}" onmousedown="insertSuggest(${i})">${x[0]}<span>${t(x[1])}</span></div>`).join("");
+  box.classList.add("show");
+}
+function insertSuggest(i){
+  const ta=document.getElementById("advCode"),w=sugItems[i][0],end=ta.selectionStart;
+  ta.value=ta.value.slice(0,sugStart)+w+ta.value.slice(end);
+  ta.focus();ta.setSelectionRange(sugStart+w.length,sugStart+w.length);
+  document.getElementById("advSuggest").classList.remove("show");
+  onAdvCode();
+}
+function onAdvKey(e){
+  const box=document.getElementById("advSuggest");
+  if(!box.classList.contains("show"))return;
+  if(e.key==="Escape"){box.classList.remove("show");return}
+  if(e.key==="Tab"||e.key==="Enter"){e.preventDefault();insertSuggest(sugIndex);return}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault();sugIndex=(sugIndex+(e.key==="ArrowDown"?1:-1)+sugItems.length)%sugItems.length;
+    box.querySelectorAll(".suggest-item").forEach((el,i)=>el.classList.toggle("sel",i===sugIndex));
+  }
+}
+function checkAdvanced(){
+  const r=lintCaddy(document.getElementById("advCode").value);
+  if(r.errs.length){document.getElementById("advDiag").textContent=r.errs.length+t(" error · 静态检查未通过");return}
+  pushLog("INFO",'{"msg":"POST /adapt validation passed","format":"text/caddyfile","errors":0}');
+  document.getElementById("advDiag").textContent=t("0 errors · 静态检查 + /adapt 预检通过");
+}
+function saveAdvanced(){
+  const d=(sites.find(x=>x.domain===document.getElementById("advSite").value)||sites[0]).domain;
+  pushLog("INFO",`{"msg":"POST /load","source":"advanced editor","domain":"${d}","downtime":0,"snapshot":true}`);
+  document.getElementById("advDiag").textContent=t("已热加载 · 零停机");
+}
+renderAdvOptions();syncAdvanced();
+</script>
+
+/* restore preferences */
+(function(){
+  try{
+    if(localStorage.getItem("ecu_dark")==="1")toggleDark();
+    if(localStorage.getItem("ecu_glass")==="0")setGlass(false);
+    if(localStorage.getItem("ecu_lang")==="en")setLang("en");
+  }catch(e){}
+})();
+</script>
+</body>
+</html>

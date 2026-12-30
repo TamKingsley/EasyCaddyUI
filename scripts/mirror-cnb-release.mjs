@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// Mirror GitHub Release assets to the matching CNB Release tag.
+// Called by .github/workflows/release.yml after GitHub publishes a prerelease.
+// Requires CNB_TOKEN (repo-release:rw) and CNB_REPO ("TamKingsley/EasyCaddyUI").
+
+import { createHash } from "node:crypto";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { basename, resolve } from "node:path";
+
+const API = "https://api.cnb.cool";
+const ACCEPT = "application/vnd.cnb.api+json";
+const token = process.env.CNB_TOKEN;
+const repo = process.env.CNB_REPO;
+const tag = process.env.RELEASE_TAG;
+const assetDir = process.env.ASSET_DIR ?? "release-assets";
+const checksumsFile = process.env.CHECKSUMS_FILE ?? "SHA256SUMS";
+const releaseNotesFile = process.env.RELEASE_NOTES_FILE ?? "release-notes.md";
+
+function fail(message) {
+  console.error(`[mirror-cnb] ${message}`);
+  process.exit(1);
+}
+
+if (!token) fail("CNB_TOKEN is not set");
+if (!repo) fail("CNB_REPO is not set (expected TamKingsley/EasyCaddyUI)");
+if (!tag) fail("RELEASE_TAG is not set");
+
+const headers = { Accept: ACCEPT, Authorization: `Bearer ${token}` };
+
+async function request(method, pathOrUrl, body) {
+  const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${API}${pathOrUrl}`;
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`${method} ${url} -> ${response.status}: ${text}`);
+  return text ? JSON.parse(text) : null;
+}
+
+function unwrap(data) {
+  return data && typeof data === "object" && "data" in data ? data.data : data;
+}
+
+async function findRelease() {
+  const path = `/${repo}/-/releases/tags/${encodeURIComponent(tag)}`;
+  let lastError;
+  for (let attempt = 1; attempt <= 6; attempt += 1) {
+    try {
+      const release = unwrap(await request("GET", path));
+      if (release?.id) return release.id;
+      lastError = new Error(`release ${tag} has no id`);
+    } catch (error) {
+      lastError = error;
+    }
+    console.log(`[mirror-cnb] waiting for CNB release ${tag} (${attempt}/6)`);
+    await new Promise((r) => setTimeout(r, 20_000));
+  }
+  throw lastError ?? new Error(`release ${tag} not found`);
+}
+
+function parseChecksums(text) {
+  const map = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^([0-9a-fA-F]{64})\s+\*?(.+)$/);
+    if (m) map.set(basename(m[2].trim()), m[1].toLowerCase());
+  }
+  return map;
+}
+
+async function main() {
+  let checksums = new Map();
+  try {
+    checksums = parseChecksums(await readFile(resolve(assetDir, checksumsFile), "utf8"));
+  } catch {
+    console.log(`[mirror-cnb] no ${checksumsFile}, skipping hash verification`);
+  }
+
+  const files = (await readdir(assetDir))
+    .filter((name) => name.endsWith(".zip") || name === checksumsFile)
+    .sort();
+  if (files.length === 0) fail("no .zip assets found");
+
+  const verified = [];
+  for (const name of files) {
+    const filePath = resolve(assetDir, name);
+    const expected = checksums.get(name);
+    if (expected) {
+      const actual = createHash("sha256").update(await readFile(filePath)).digest("hex");
+      if (actual !== expected) fail(`SHA256 mismatch for ${name}: ${actual} != ${expected}`);
+    }
+    verified.push({ name, filePath, size: (await stat(filePath)).size });
+    console.log(`[mirror-cnb] ${expected ? "verified" : "queued"} ${name}`);
+  }
+
+  const releaseId = await findRelease();
+  for (const asset of verified) {
+    let lastError;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const info = unwrap(
+          await request("POST", `/${repo}/-/releases/${releaseId}/asset-upload-url`, {
+            asset_name: asset.name,
+            size: asset.size,
+            overwrite: true,
+            ttl: 0,
+          }),
+        );
+        const put = await fetch(info.upload_url, {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: await readFile(asset.filePath),
+        });
+        if (!put.ok) throw new Error(`PUT ${asset.name} -> ${put.status}`);
+        await request("POST", info.verify_url);
+        console.log(`[mirror-cnb] uploaded ${asset.name} (${asset.size} bytes)`);
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        console.log(`[mirror-cnb] upload ${asset.name} failed (${attempt}/3): ${error.message}`);
+        await new Promise((r) => setTimeout(r, 10_000));
+      }
+    }
+    if (lastError) throw lastError;
+  }
+
+  try {
+    const notes = (await readFile(resolve(releaseNotesFile), "utf8")).trim();
+    if (notes) {
+      await request("PATCH", `/${repo}/-/releases/${releaseId}`, { body: notes });
+      console.log("[mirror-cnb] patched release description");
+    }
+  } catch (error) {
+    console.log(`[mirror-cnb] could not patch description: ${error.message}`);
+  }
+  console.log(`[mirror-cnb] done: ${verified.length} asset(s) -> ${tag}`);
+}
+
+main().catch((error) => fail(error.message));

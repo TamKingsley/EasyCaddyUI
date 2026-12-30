@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="EasyCaddyUI monochrome icon">
+  <title>EasyCaddyUI monochrome</title>
+  <path d="M 352 160 A 136 136 0 1 0 352 352" fill="none" stroke="#0b74b0" stroke-width="52" stroke-linecap="round"/>
+  <line x1="292" y1="256" x2="410" y2="256" stroke="#0b74b0" stroke-width="46" stroke-linecap="round"/>
+  <path d="M 386 210 L 450 256 L 386 302 Z" fill="#0b74b0" stroke="#0b74b0" stroke-width="12" stroke-linejoin="round"/>
+</svg>

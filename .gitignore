@@ -1,0 +1,29 @@
+# Build outputs
+/dist/
+/bin/
+*.exe
+*.dll
+*.so
+*.dylib
+*.app/
+
+# Local Caddy data and runtime
+Caddyfile
+autosave.json
+caddy/
+data/
+logs/
+*.log
+*.gz
+
+# Local secrets / user config
+.env
+*.key
+*.pem
+config.local.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,196 @@
+name: Release
+
+# Tags are mirrored one-way from CNB (the primary repository).
+# GitHub builds all platform packages and uploads the resulting assets back to the CNB Release.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CADDY_VERSION: v2.11.9
+  CADDY_NUM: "2.11.9"
+
+jobs:
+  verify-ci:
+    name: Require successful CI on tagged commit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify version tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Unexpected tag: $TAG" >&2; exit 1
+          fi
+      - name: Wait for CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          deadline=$((SECONDS + 1800))
+          while (( SECONDS < deadline )); do
+            runs=$(gh run list --repo "$GH_REPO" --workflow ci.yml --commit "$RELEASE_SHA" --json databaseId,event,headBranch,status,conclusion,createdAt --limit 20)
+            state=$(jq -r '[.[] | select(.event == "push" and .headBranch == "main")] | sort_by(.createdAt) | if length == 0 then "missing" else last | if .status == "completed" then (if .conclusion == "success" then "success" else "failed" end) else "running" end end' <<< "$runs")
+            if [[ "$state" == "success" ]]; then echo "CI OK for $RELEASE_SHA"; exit 0; fi
+            if [[ "$state" == "failed" ]]; then echo "CI failed for $RELEASE_SHA" >&2; exit 1; fi
+            echo "Waiting for CI ($state)..."; sleep 20
+          done
+          echo "Timed out waiting for CI" >&2; exit 1
+
+  build:
+    name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
+    needs: verify-ci
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+            caddy_os: windows
+            ext: zip
+          - goos: windows
+            goarch: arm64
+            caddy_os: windows
+            ext: zip
+          - goos: linux
+            goarch: amd64
+            caddy_os: linux
+            ext: tar.gz
+          - goos: linux
+            goarch: arm64
+            caddy_os: linux
+            ext: tar.gz
+          - goos: darwin
+            goarch: amd64
+            caddy_os: mac
+            ext: tar.gz
+          - goos: darwin
+            goarch: arm64
+            caddy_os: mac
+            ext: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: true
+      - name: Download and verify official Caddy binary
+        env:
+          CADDY_ASSET: caddy_${{ env.CADDY_NUM }}_${{ matrix.caddy_os }}_${{ matrix.goarch }}.${{ matrix.ext }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p caddy-in
+          gh release download "$CADDY_VERSION" --repo caddyserver/caddy --pattern "$CADDY_ASSET" --pattern "caddy_${CADDY_NUM}_checksums.txt" --dir caddy-in
+          # Caddy official checksums.txt uses SHA-512
+          grep "  ${CADDY_ASSET}$" "caddy-in/caddy_${CADDY_NUM}_checksums.txt" | sha512sum -c -
+          if [[ "${{ matrix.ext }}" == "zip" ]]; then
+            unzip -o "caddy-in/$CADDY_ASSET" -d caddy-in/extracted
+          else
+            mkdir -p caddy-in/extracted
+            tar -xzf "caddy-in/$CADDY_ASSET" -C caddy-in/extracted
+          fi
+          test -f caddy-in/extracted/caddy || test -f caddy-in/extracted/caddy.exe
+      - name: Build EasyCaddyUI and assemble Full / Lite packages
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          TAG: ${{ github.ref_name }}
+          BIN: easycaddyui${{ matrix.goos == 'windows' && '.exe' || '' }}
+          CADDY_BIN: caddy${{ matrix.goos == 'windows' && '.exe' || '' }}
+          PLATFORM: ${{ matrix.goos }}-${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/full dist/lite release-assets
+          LDFLAGS="-s -w"
+          if [[ "${{ matrix.goos }}" == "windows" ]]; then
+            # -H=windowsgui removes the console window; icon/manifest come from rsrc_windows_*.syso
+            LDFLAGS="-H=windowsgui -s -w"
+          fi
+          go build -trimpath -ldflags="$LDFLAGS" -o "dist/$BIN" .
+
+          cp "dist/$BIN" dist/lite/
+          cp LICENSE NOTICE README.md README.zh-CN.md dist/lite/
+
+          cp "dist/$BIN" dist/full/
+          cp "caddy-in/extracted/$CADDY_BIN" dist/full/
+          cp LICENSE NOTICE README.md README.zh-CN.md dist/full/
+          # Upstream Caddy license must accompany the bundled official binary.
+          cp "caddy-in/extracted/LICENSE" dist/full/LICENSE.caddy
+
+          LITE="EasyCaddyUI-Lite-${TAG}-${PLATFORM}.zip"
+          FULL="EasyCaddyUI-Full-${TAG}-caddy-${CADDY_VERSION}-${PLATFORM}.zip"
+          (cd dist/lite && zip -q -r "../../release-assets/$LITE" .)
+          (cd dist/full && zip -q -r "../../release-assets/$FULL" .)
+          echo "Built $LITE and $FULL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: release-assets/*
+
+  publish:
+    name: Publish prerelease and mirror assets to CNB
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: assets-*
+          merge-multiple: true
+          path: release-assets
+      - name: Generate SHA256SUMS and release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          (cd release-assets && sha256sum *.zip > SHA256SUMS)
+          {
+            echo "EasyCaddyUI $TAG (Pre-release)"
+            echo
+            echo "Full packages bundle the **official Caddy $CADDY_VERSION binary** (Apache-2.0), unmodified and replaceable. EasyCaddyUI only provides the management UI; Caddy core is maintained by caddyserver/caddy."
+            echo
+            echo "Included Caddy binary: $CADDY_VERSION (verify with \`caddy version\` or the UI's Detect version button)."
+            echo "Upstream Caddy license (LICENSE.caddy) is included in every Full package."
+            echo
+            echo "Lite packages contain only the GUI; bring your own Caddy binary."
+            echo
+            echo "SHA256 checksums are in SHA256SUMS."
+          } > release-notes.md
+          cat release-notes.md
+      - name: Publish GitHub prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: EasyCaddyUI ${{ github.ref_name }}
+          prerelease: true
+          body_path: release-notes.md
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          files: |
+            release-assets/*.zip
+            release-assets/SHA256SUMS
+      - name: Mirror assets to CNB release
+        continue-on-error: true
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_REPO: ${{ secrets.CNB_REPO }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          ASSET_DIR: release-assets
+          RELEASE_NOTES_FILE: release-notes.md
+        run: node scripts/mirror-cnb-release.mjs

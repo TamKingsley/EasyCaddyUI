@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EasyCaddyUI · v0.1.0</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='%230b74b0'/><path d='M 352 160 A 136 136 0 1 0 352 352' fill='none' stroke='white' stroke-width='52' stroke-linecap='round'/><line x1='292' y1='256' x2='410' y2='256' stroke='white' stroke-width='46' stroke-linecap='round'/><path d='M 386 210 L 450 256 L 386 302 Z' fill='white'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="glass">
+<div class="boot" id="boot">
+  <div class="boot-logo"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b74b0"/><path d="M 352 160 A 136 136 0 1 0 352 352" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round"/><line x1="292" y1="256" x2="410" y2="256" stroke="#fff" stroke-width="46" stroke-linecap="round"/><path d="M 386 210 L 450 256 L 386 302 Z" fill="#fff"/></svg></div>
+  <div class="boot-text">EasyCaddyUI</div>
+</div>
+
+<div class="login-mask" id="loginMask" hidden>
+  <div class="login-shell">
+    <div class="login-brand">
+      <div class="login-brand-logo"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="url(#lg)"/><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b74b0"/><stop offset="100%" stop-color="#1595d4"/></linearGradient></defs><path d="M 352 160 A 136 136 0 1 0 352 352" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round"/><line x1="292" y1="256" x2="410" y2="256" stroke="#fff" stroke-width="46" stroke-linecap="round"/><path d="M 386 210 L 450 256 L 386 302 Z" fill="#fff"/></svg></div>
+      <div class="login-brand-kicker">CADDY MANAGEMENT UI</div>
+      <h2>EasyCaddyUI</h2>
+      <p class="login-brand-desc" data-i18n="Caddy 图形化管理">Caddy 图形化管理</p>
+      <ul class="login-feats">
+        <li data-i18n="站点与反向代理热加载">站点与反向代理热加载</li>
+        <li data-i18n="多节点负载均衡与健康检查">多节点负载均衡与健康检查</li>
+        <li data-i18n="访问统计、日志导出与证书状态">访问统计、日志导出与证书状态</li>
+      </ul>
+      <div class="login-brand-foot"><span>Caddy v2.11.9</span><span>Apache-2.0</span><span id="loginVer">v0.1.0</span></div>
+    </div>
+    <div class="login-panel">
+      <div class="login-badge" data-i18n="需要登录验证">需要登录验证</div>
+      <h1 data-i18n="管理面板登录">管理面板登录</h1>
+      <p class="login-sub" data-i18n="输入管理员密码以继续">输入管理员密码以继续</p>
+      <label class="login-label" for="pwdInput" data-i18n="管理员密码">管理员密码</label>
+      <input class="input mono" id="pwdInput" type="password" placeholder="Password" data-i18n-placeholder="输入管理员密码" autocomplete="current-password">
+      <button class="btn btn-primary" id="loginBtn" data-i18n="登录">登录</button>
+      <div class="login-err" id="loginErr"></div>
+      <div class="login-hint" data-i18n="仅监听本机时默认免密码；远程/Web 模式自动启用登录。">仅监听本机时默认免密码；远程/Web 模式自动启用登录。</div>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="appShell" hidden>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b74b0"/><path d="M 352 160 A 136 136 0 1 0 352 352" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round"/><line x1="292" y1="256" x2="410" y2="256" stroke="#fff" stroke-width="46" stroke-linecap="round"/><path d="M 386 210 L 450 256 L 386 302 Z" fill="#fff"/></svg></div>
+      <div><div class="brand-name">EasyCaddyUI</div><div class="brand-sub" data-i18n="Caddy 图形化管理">Caddy 图形化管理</div></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-label" data-i18n="工作台">工作台</div>
+      <button class="nav-item active" data-page="overview"><span data-i18n="总览">总览</span></button>
+      <button class="nav-item" data-page="sites"><span data-i18n="站点与反代">站点与反代</span><span class="nav-badge" id="navSites">0</span></button>
+      <div class="nav-label" data-i18n="观测">观测</div>
+      <button class="nav-item" data-page="stats"><span data-i18n="访问统计">访问统计</span></button>
+      <button class="nav-item" data-page="logs"><span data-i18n="日志">日志</span></button>
+      <button class="nav-item" data-page="certs"><span data-i18n="证书">证书</span><span class="nav-badge" id="navCerts">0</span></button>
+      <div class="nav-label" data-i18n="配置">配置</div>
+      <button class="nav-item" data-page="advanced"><span data-i18n="高级配置">高级配置</span></button>
+      <button class="nav-item" data-page="snapshots"><span data-i18n="配置快照">配置快照</span><span class="nav-badge" id="navSnaps">0</span></button>
+      <div class="nav-label" data-i18n="系统">系统</div>
+      <button class="nav-item" data-page="settings"><span data-i18n="设置">设置</span></button>
+      <button class="nav-item" data-page="about"><span data-i18n="关于">关于</span><span class="nav-badge" id="navVer">v0.1.0</span></button>
+    </nav>
+    <div class="binbox">
+      <div class="bin-head"><span data-i18n="Caddy 二进制">Caddy 二进制</span><span class="bin-state" id="binStateWrap"><i class="dot"></i><span id="binState" data-i18n="未运行">未运行</span></span></div>
+      <div class="bin-ver mono" id="binVer">—</div>
+      <div class="bin-path mono" id="binPath" title="">—</div>
+      <div class="bin-meta mono"><span id="binSha">—</span></div>
+      <div class="bin-actions">
+        <button class="bin-btn" onclick="go('settings')" data-i18n="指定路径">指定路径</button>
+        <button class="bin-btn" onclick="detectVersion()" data-i18n="检测版本">检测版本</button>
+      </div>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb"><span id="crumbRoot" data-i18n="工作台">工作台</span><b id="crumbTitle" data-i18n="总览">总览</b></div>
+      <div class="top-actions">
+        <div class="seg" id="langSeg"><button class="on" onclick="setLang('zh')">中</button><button onclick="setLang('en')">EN</button></div>
+        <button class="btn btn-ghost btn-sm icon-only" id="darkBtn" onclick="toggleDark()" title="切换深浅色" aria-label="切换深浅色">
+          <svg class="ico ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/></svg>
+          <svg class="ico ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="themeBtn" onclick="toggleGlass()" data-i18n="液态玻璃">液态玻璃</button>
+        <span class="top-divider"></span>
+        <div class="status off" id="statusBadge"><i class="dot"></i><span id="statusText" data-i18n="未运行">未运行</span></div>
+        <button class="btn btn-primary btn-sm" id="toggleBtn" onclick="toggleCaddy()" data-i18n="启动">启动</button>
+        <button class="btn btn-ghost btn-sm" id="logoutBtn" onclick="logout()" hidden data-i18n="退出登录">退出登录</button>
+        <button class="btn btn-ghost btn-sm" id="quitBtn" onclick="quitApp()" hidden data-i18n="退出程序">退出程序</button>
+      </div>
+    </header>
+    <main class="content">
+      <div class="toast" id="toast" hidden></div>
+
+      <!-- ============ 总览 ============ -->
+      <section class="page active" id="page-overview">
+        <div class="kpi-strip kpi-6">
+          <div class="kpi"><span data-i18n="Caddy 状态">Caddy 状态</span><b id="kpiStatus">—</b></div>
+          <div class="kpi"><span data-i18n="Caddy 版本">Caddy 版本</span><b id="kpiVer" class="mono">—</b></div>
+          <div class="kpi"><span data-i18n="托管站点">托管站点</span><b id="kpiSites">0</b></div>
+          <div class="kpi"><span data-i18n="24h 请求数">24h 请求数</span><b id="kpiReq">0</b><div class="kpi-sub" id="kpiReqSub">—</div></div>
+          <div class="kpi"><span data-i18n="P95 响应耗时">P95 响应耗时</span><b id="kpiP95">—</b><div class="kpi-sub" id="kpiP95Sub">—</div></div>
+          <div class="kpi"><span data-i18n="2xx 占比">2xx 占比</span><b id="kpi2xx">—</b><div class="kpi-sub" id="kpi2xxSub">—</div></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="请求量趋势">请求量趋势</div><div class="card-desc" data-i18n="JSON access log → 本地聚合索引（含轮转日志）">JSON access log → 本地聚合索引（含轮转日志）</div></div>
+            <div class="seg range-seg" id="overviewRange"><button data-range="24h" class="on">24h</button><button data-range="7d">7d</button><button data-range="30d">30d</button></div>
+          </div>
+          <div class="card-body"><div class="chart-box" id="overviewTrend"></div></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="状态码分布">状态码分布</div><span class="note" data-i18n="近 24h">近 24h</span></div>
+            <div class="card-body" id="overviewStatus"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="站点速览">站点速览</div><button class="btn btn-ghost btn-sm" onclick="go('sites')" data-i18n="管理全部">管理全部</button></div>
+            <div class="table-scroll ov-sites"><table><thead><tr><th data-i18n="域名">域名</th><th data-i18n="上游">上游</th><th data-i18n="HTTPS">HTTPS</th><th class="num" data-i18n="24h 请求">24h 请求</th><th data-i18n="状态">状态</th></tr></thead><tbody id="overviewSites"></tbody></table></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="上游节点健康">上游节点健康</div><span class="note" data-i18n="来源：GET /metrics">来源：GET /metrics</span></div>
+            <table><thead><tr><th data-i18n="上游地址">上游地址</th><th data-i18n="状态">状态</th></tr></thead><tbody id="healthRows"></tbody></table>
+            <div class="card-body"><div class="note-bar" data-i18n-html="noteHealth">Caddy 原生指标 caddy_reverse_proxy_upstreams_healthy：1 为健康、0 为已摘除。主动探测需在站点中填写 health_uri。</div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="最近操作">最近操作</div><button class="btn btn-ghost btn-sm" onclick="go('logs')" data-i18n="查看全部">查看全部</button></div>
+            <div class="card-body"><div class="console" id="overviewLogs"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 站点 ============ -->
+      <section class="page" id="page-sites">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="站点与反向代理">站点与反向代理</div><div class="card-desc" data-i18n="表单生成 Caddyfile，经 /adapt 预检后热加载">表单生成 Caddyfile，经 /adapt 预检后热加载</div></div>
+            <button class="btn btn-primary btn-sm" id="addSiteBtn" onclick="openSiteForm()" data-i18n="新增站点">新增站点</button>
+          </div>
+          <div class="card-body site-form" id="siteForm" hidden>
+            <div class="form-head"><b id="siteFormTitle" data-i18n="新增站点">新增站点</b><span class="note" data-i18n="需要更多选项请到「高级配置 → ② 高级选项」">需要更多选项请到「高级配置 → ② 高级选项」</span></div>
+            <div class="site-form-grid">
+              <div class="site-form-main">
+                <div class="form-section">
+                  <div class="section-title" data-i18n="基础与上游">基础与上游</div>
+                  <div class="grid-2 tight">
+                    <div class="field"><label for="fDomain" data-i18n="域名或 IP">域名或 IP</label><input class="input mono" id="fDomain" placeholder="app.example.com / 192.168.1.10"><div class="help" data-i18n="支持域名、泛域名、localhost、IPv4、IPv6 及可选端口（如 192.168.1.10:8080、[::1]:8080）；禁止空格与引号。">支持域名、泛域名、localhost、IPv4、IPv6 及可选端口（如 192.168.1.10:8080、[::1]:8080）；禁止空格与引号。</div></div>
+                    <div class="field"><label for="fUpstreams" data-i18n="上游地址（多个用空格分隔）">上游地址（多个用空格分隔）</label><input class="input mono" id="fUpstreams" placeholder="127.0.0.1:8080 127.0.0.1:8081"><div class="help" data-i18n="可填 IP:端口 或 主机名:端口；纯静态或整站重定向站点可留空（在高级选项配置）。">可填 IP:端口 或 主机名:端口；纯静态或整站重定向站点可留空（在高级选项配置）。</div></div>
+                  </div>
+                  <div class="field"><label for="fPolicy" data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="fPolicy" onchange="renderPolicyHelp()">
+                    <option value="" data-i18n="default · Caddy 默认（随机）">default · Caddy 默认（随机）</option>
+                    <option value="round_robin" data-i18n="round_robin · 轮询">round_robin · 轮询</option>
+                    <option value="least_conn" data-i18n="least_conn · 最少连接">least_conn · 最少连接</option>
+                    <option value="ip_hash" data-i18n="ip_hash · 按客户端 IP 固定">ip_hash · 按客户端 IP 固定</option>
+                    <option value="first" data-i18n="first · 主备故障转移">first · 主备故障转移</option>
+                    <option value="weighted_round_robin" data-i18n="weighted_round_robin · 加权轮询">weighted_round_robin · 加权轮询</option>
+                  </select><div class="lb-explain" id="policyHelp"></div></div>
+                  <div class="grid-2 tight">
+                    <div class="field"><label for="fHealth" data-i18n="健康检查路径（可选）">健康检查路径（可选）</label><input class="input mono" id="fHealth" placeholder="/healthz"></div>
+                    <div class="field"><label for="fHealthIntv" data-i18n="健康检查间隔">健康检查间隔</label><input class="input mono" id="fHealthIntv" placeholder="10s"></div>
+                  </div>
+                </div>
+                <div class="form-section">
+                  <div class="section-title"><span data-i18n="访问控制">访问控制</span><span class="note" data-i18n="可选 · 按访问来源放行或拦截">可选 · 按访问来源放行或拦截</span></div>
+                  <div class="grid-2 tight">
+                    <div class="field"><label data-i18n="IP 白名单（可选）">IP 白名单（可选）</label><div class="chips-field" id="fIPAllow"></div></div>
+                    <div class="field"><label data-i18n="IP 黑名单（可选）">IP 黑名单（可选）</label><div class="chips-field" id="fIPDeny"></div></div>
+                  </div>
+                  <div class="help" data-i18n="白名单非空时只允许名单内 IP/网段访问，其余返回 403；黑名单始终拒绝。支持单个 IP 与 CIDR 网段，回车或逗号添加、可直接粘贴多个（最多 32 项）；站点前有 CDN/反代时需同时配置「可信代理」。">白名单非空时只允许名单内 IP/网段访问，其余返回 403；黑名单始终拒绝。支持单个 IP 与 CIDR 网段，回车或逗号添加、可直接粘贴多个（最多 32 项）；站点前有 CDN/反代时需同时配置「可信代理」。</div>
+                </div>
+                <div class="form-section">
+                  <div class="section-title"><span data-i18n="HTTPS 与 TLS">HTTPS 与 TLS</span><span class="note" data-i18n="自动申请证书，或改用内部自签 / 自定义证书">自动申请证书，或改用内部自签 / 自定义证书</span></div>
+                  <div class="field checks tls-checks">
+                    <label><input type="checkbox" id="fHTTPS" checked> <span data-i18n="启用 HTTPS">启用 HTTPS</span></label>
+                    <label><input type="checkbox" id="fHSTS"> <span data-i18n="HSTS 严格传输安全">HSTS 严格传输安全</span></label>
+                    <label><input type="checkbox" id="fCompress" checked> <span data-i18n="gzip / zstd 压缩">gzip / zstd 压缩</span></label>
+                  </div>
+                  <div id="fTLSOptions">
+                    <div class="grid-3 tight">
+                      <div class="field"><label for="fTLSMode" data-i18n="证书方式">证书方式</label><select class="input" id="fTLSMode">
+                        <option value="auto" data-i18n="自动申请（Let's Encrypt / ZeroSSL）">自动申请（Let's Encrypt / ZeroSSL）</option>
+                        <option value="internal" data-i18n="内部自签（Caddy 本地 CA）">内部自签（Caddy 本地 CA）</option>
+                        <option value="custom" data-i18n="自定义证书文件">自定义证书文件</option>
+                      </select></div>
+                      <div class="field"><label for="fTLSMin" data-i18n="最低 TLS 版本">最低 TLS 版本</label><select class="input" id="fTLSMin">
+                        <option value="" data-i18n="默认（TLS 1.2 / 1.3）">默认（TLS 1.2 / 1.3）</option>
+                        <option value="1.2">TLS 1.2</option>
+                        <option value="1.3">TLS 1.3</option>
+                      </select></div>
+                      <div class="field tls-auto-only" id="fACMEField"><label for="fACMEEmail" data-i18n="ACME 邮箱（可选）">ACME 邮箱（可选）</label><input class="input mono" id="fACMEEmail" placeholder="me@example.com"></div>
+                    </div>
+                    <div class="grid-2 tight tls-custom-only" id="fTLSCustom" hidden>
+                      <div class="field"><label for="fTLSCert" data-i18n="证书文件（PEM，含证书链）">证书文件（PEM，含证书链）</label><input class="input mono" id="fTLSCert" placeholder="C:/certs/fullchain.pem"></div>
+                      <div class="field"><label for="fTLSKey" data-i18n="私钥文件（PEM）">私钥文件（PEM）</label><input class="input mono" id="fTLSKey" placeholder="C:/certs/privkey.pem"></div>
+                    </div>
+                    <div class="help" id="fTLSInternalNote" hidden data-i18n="使用 Caddy 内部 CA 为域名 / IP 自签证书：无需公网域名与 80/443，浏览器首次访问会提示不受信任，适合内网与本地测试。">使用 Caddy 内部 CA 为域名 / IP 自签证书：无需公网域名与 80/443，浏览器首次访问会提示不受信任，适合内网与本地测试。</div>
+                    <div class="help tls-ip-warn" id="fTLSIPWarn" hidden data-i18n="当前地址是 IP / localhost，公网 ACME 通常无法签发证书；建议改用「内部自签（Caddy 本地 CA）」或自定义证书。">当前地址是 IP / localhost，公网 ACME 通常无法签发证书；建议改用「内部自签（Caddy 本地 CA）」或自定义证书。</div>
+                    <div class="help" data-i18n="启用后 Caddy 自动为站点监听 HTTPS；域名需解析到本机且 80/443 可达。HSTS 会要求浏览器后续强制走 HTTPS，请确认证书可用后再开启。">启用后 Caddy 自动为站点监听 HTTPS；域名需解析到本机且 80/443 可达。HSTS 会要求浏览器后续强制走 HTTPS，请确认证书可用后再开启。</div>
+                  </div>
+                </div>
+                <div class="form-actions"><button class="btn btn-primary btn-sm" id="saveSiteBtn" onclick="saveSite()" data-i18n="保存并生效">保存并生效</button><button class="btn btn-ghost btn-sm" onclick="closeSiteForm()" data-i18n="取消">取消</button></div>
+              </div>
+              <aside class="site-preview-pane">
+                <div class="opt-top"><b data-i18n="将生成的配置">将生成的配置</b><span class="note" id="sitePreviewStatus"></span></div>
+                <pre class="preview mono" id="sitePreview"></pre>
+              </aside>
+            </div>
+          </div>
+          <table><thead><tr><th data-i18n="域名">域名</th><th data-i18n="上游">上游</th><th data-i18n="策略">策略</th><th data-i18n="高级">高级</th><th data-i18n="HTTPS">HTTPS</th><th></th></tr></thead><tbody id="siteRows"></tbody></table>
+        </div>
+      </section>
+
+      <!-- ============ 访问统计 ============ -->
+      <section class="page" id="page-stats">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="访问统计">访问统计</div><div class="card-desc" data-i18n="按域名、路径、状态码、延迟聚合 · 数据来自 Caddy JSON access log">按域名、路径、状态码、延迟聚合 · 数据来自 Caddy JSON access log</div></div>
+            <div class="seg range-seg" id="statsRange"><button data-range="24h" class="on">24h</button><button data-range="7d">7d</button><button data-range="30d">30d</button></div>
+          </div>
+          <div class="card-body">
+            <div class="stat-summary" id="statsSummary"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="请求量与 P95 延迟">请求量与 P95 延迟</div><span class="note" id="statsUpdated"></span></div>
+            <div class="card-body"><div class="chart-box tall" id="statsTrend"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="状态码分布">状态码分布</div><span class="note" data-i18n="按状态段与具体状态码">按状态段与具体状态码</span></div>
+            <div class="card-body" id="statsStatus"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="Top 请求路径">Top 请求路径</div><span class="note" data-i18n="按请求数排序 · 前 10">按请求数排序 · 前 10</span></div>
+            <table><thead><tr><th data-i18n="路径">路径</th><th class="num" data-i18n="请求数">请求数</th><th class="num" data-i18n="5xx">5xx</th><th class="num" data-i18n="P95">P95</th></tr></thead><tbody id="topPaths"></tbody></table>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="站点请求量">站点请求量</div><span class="note" data-i18n="按 Host 聚合">按 Host 聚合</span></div>
+            <table><thead><tr><th data-i18n="域名">域名</th><th class="num" data-i18n="请求数">请求数</th><th class="num" data-i18n="占比">占比</th><th class="num" data-i18n="P95">P95</th><th class="num" data-i18n="5xx">5xx</th></tr></thead><tbody id="statsSites"></tbody></table>
+          </div>
+        </div>
+        <div class="note-bar" data-i18n-html="noteStats">统计由面板读取 data/access.log 及其轮转文件（含 .gz）在内存中聚合，零第三方依赖、不修改日志原文；时间窗口为 24h / 7d / 30d。站点表单已默认开启 JSON 访问日志。</div>
+      </section>
+
+      <!-- ============ 日志 ============ -->
+      <section class="page" id="page-logs">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="日志">日志</div><div class="card-desc" data-i18n="Caddy 原生 log { format json } → 写文件 / 轮转；导出由面板读取日志文件并过滤">Caddy 原生 log { format json } → 写文件 / 轮转；导出由面板读取日志文件并过滤</div></div>
+            <div class="seg" id="logTabs"><button data-logtab="access" class="on" data-i18n="访问日志">访问日志</button><button data-logtab="audit" data-i18n="面板审计">面板审计</button></div>
+          </div>
+          <div class="card-body" id="logAccessPane">
+            <div class="toolbar">
+              <select class="input short" id="logLevel"><option value="all" data-i18n="全部级别">全部级别</option><option value="info">INFO</option><option value="warn">WARN</option><option value="error">ERROR</option></select>
+              <input class="input mono" id="logQuery" placeholder="搜索 host / 路径 / IP …" data-i18n-placeholder="搜索 host / 路径 / IP …">
+              <select class="input short" id="logLimit"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option></select>
+              <label class="chk"><input type="checkbox" id="logFollow"> <span data-i18n="跟随刷新">跟随刷新</span></label>
+              <button class="btn btn-ghost btn-sm" onclick="refreshAccessLogs()" data-i18n="刷新">刷新</button>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" onclick="exportLogs('access','ndjson')">NDJSON</button>
+              <button class="btn btn-ghost btn-sm" onclick="exportLogs('access','csv')">CSV</button>
+              <button class="btn btn-ghost btn-sm" onclick="exportLogs('access','txt')">TXT</button>
+            </div>
+            <div class="console tall" id="accessConsole"></div>
+            <div class="help mono" id="accessInfo">—</div>
+          </div>
+          <div class="card-body" id="logAuditPane" hidden>
+            <div class="toolbar">
+              <button class="btn btn-ghost btn-sm" onclick="loadLogs()" data-i18n="刷新">刷新</button>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" onclick="exportLogs('audit','ndjson')">NDJSON</button>
+              <button class="btn btn-ghost btn-sm" onclick="exportLogs('audit','csv')">CSV</button>
+              <button class="btn btn-ghost btn-sm" onclick="exportLogs('audit','txt')">TXT</button>
+            </div>
+            <div class="console tall" id="auditConsole"></div>
+            <div class="help" data-i18n="面板审计日志记录登录、站点保存、配置应用、快照与回滚等管理操作（data/ui-audit.jsonl）。">面板审计日志记录登录、站点保存、配置应用、快照与回滚等管理操作（data/ui-audit.jsonl）。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 证书 ============ -->
+      <section class="page" id="page-certs">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="自动 HTTPS 证书">自动 HTTPS 证书</div><div class="card-desc" data-i18n="CertMagic 自动申请与续订，到期前 30 天自动续期">CertMagic 自动申请与续订，到期前 30 天自动续期</div></div>
+            <div style="display:flex;gap:8px;align-items:center"><span class="note" id="certUpdated"></span><button class="btn btn-ghost btn-sm" onclick="loadCerts()" data-i18n="刷新">刷新</button></div>
+          </div>
+          <div class="card-body">
+            <div class="info-row"><span class="note" data-i18n="Caddy 存储目录">Caddy 存储目录</span><span class="mono" id="certStorage">—</span></div>
+            <div class="help" id="certDirs"></div>
+          </div>
+          <table><thead><tr><th data-i18n="域名">域名</th><th data-i18n="签发者">签发者</th><th data-i18n="签发">签发</th><th data-i18n="到期">到期</th><th data-i18n="剩余">剩余</th><th data-i18n="自动续订">自动续订</th><th></th></tr></thead><tbody id="certRows"></tbody></table>
+        </div>
+        <div class="card" id="certMissingWrap" hidden>
+          <div class="card-head"><div class="card-title" data-i18n="尚未发现证书的 HTTPS 站点">尚未发现证书的 HTTPS 站点</div></div>
+          <div class="card-body">
+            <div id="certMissing" class="missing-list"></div>
+            <div class="note-bar" data-i18n-html="noteCertMissing">站点启用自动 HTTPS 后，需要把域名解析到本机并让 80/443 可达，Caddy 才会通过 ACME 签发证书；本地开发可启用 <span class="mono">local_certs</span> 使用内部 CA。签发成功后刷新本页即可看到证书。</div>
+          </div>
+        </div>
+        <div class="note-bar" data-i18n-html="noteCerts">证书读取自 Caddy 存储目录（certificates/**/*.crt），只解析公钥证书信息；导出仅提供 PEM 公钥证书链，不导出私钥。证书续订由 Caddy 内置 CertMagic 完成，面板不改写证书。</div>
+      </section>
+
+      <!-- ============ 配置快照 ============ -->
+      <section class="page" id="page-snapshots">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="配置版本快照">配置版本快照</div><div class="card-desc" data-i18n="每次写入前自动备份，配错一键回滚">每次写入前自动备份，配错一键回滚</div></div>
+            <div style="display:flex;gap:8px"><input class="input mono short" id="snapNote" placeholder="快照说明（可选）" data-i18n-placeholder="快照说明（可选）"><button class="btn btn-primary btn-sm" onclick="createSnapshot()" data-i18n="创建快照">创建快照</button></div>
+          </div>
+          <table><thead><tr><th data-i18n="时间">时间</th><th data-i18n="变更说明">变更说明</th><th class="num" data-i18n="站点数">站点数</th><th data-i18n="来源">来源</th><th></th></tr></thead><tbody id="snapRows"></tbody></table>
+          <div class="card-body"><div class="help" data-i18n="快照保存在 data/snapshots/，包含完整 Caddy 原生 JSON；回滚前还会自动再备份当前配置。">快照保存在 data/snapshots/，包含完整 Caddy 原生 JSON；回滚前还会自动再备份当前配置。</div></div>
+        </div>
+      </section>
+
+      <!-- ============ 高级配置 ============ -->
+      <section class="page" id="page-advanced">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="三层入口，最终都生成同一份 JSON">三层入口，最终都生成同一份 JSON</div><div class="card-desc" data-i18n="基础表单 → 20 项高级选项 → 手写源码；统一走 /adapt 预检 → /load 热加载">基础表单 → 20 项高级选项 → 手写源码；统一走 /adapt 预检 → /load 热加载</div></div>
+            <div class="seg" id="advTabs"><button data-tier="basic" class="on" data-i18n="① 基础表单">① 基础表单</button><button data-tier="options" data-i18n="② 高级选项 · 20 项">② 高级选项 · 20 项</button><button data-tier="source" data-i18n="③ 手写源码">③ 手写源码</button></div>
+          </div>
+          <div class="card-body">
+            <div class="sec-note" data-i18n="三层只是不同输入方式：基础表单与高级选项都会生成 Caddyfile，再交给 Caddy /adapt 转为权威 JSON；手写源码可直接写 Caddyfile 或原生 JSON，保存前先静态检查与 /adapt 预检（不改线上配置）。">三层只是不同输入方式：基础表单与高级选项都会生成 Caddyfile，再交给 Caddy /adapt 转为权威 JSON；手写源码可直接写 Caddyfile 或原生 JSON，保存前先静态检查与 /adapt 预检（不改线上配置）。</div>
+          </div>
+        </div>
+
+        <!-- Tier 1 基础表单 -->
+        <div class="tier" id="tier-basic">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="基础字段（当前站点）">基础字段（当前站点）</div><div class="head-tools"><select class="input short" id="advBasicSite" onchange="loadBasicTier()"></select><button class="btn btn-primary btn-sm" id="advBasicSaveBtn" onclick="saveBasicTier()" data-i18n="保存并生效">保存并生效</button></div></div>
+            <div class="card-body">
+              <div class="empty-state" id="advBasicEmpty" hidden>
+                <b data-i18n="还没有可配置的站点">还没有可配置的站点</b>
+                <span data-i18n="先到「站点与反代」新增一个站点，再回来配置高级选项。">先到「站点与反代」新增一个站点，再回来配置高级选项。</span>
+                <button class="btn btn-primary btn-sm" onclick="go('sites');openSiteForm()" data-i18n="去新增站点">去新增站点</button>
+              </div>
+              <div class="grid-2" id="advBasicBody">
+                <div>
+                  <div class="field"><label data-i18n="域名">域名</label><input class="input mono" id="abDomain"></div>
+                  <div class="field"><label data-i18n="上游地址（多个用空格分隔）">上游地址（多个用空格分隔）</label><input class="input mono" id="abUpstreams"></div>
+                  <div class="field"><label data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="abPolicy"><option value="">default</option><option value="round_robin">round_robin</option><option value="least_conn">least_conn</option><option value="ip_hash">ip_hash</option><option value="first">first</option><option value="weighted_round_robin">weighted_round_robin</option></select></div>
+                  <div class="grid-2 tight">
+                    <div class="field"><label data-i18n="健康检查路径（可选）">健康检查路径（可选）</label><input class="input mono" id="abHealth" placeholder="/healthz"></div>
+                    <div class="field"><label data-i18n="健康检查间隔">健康检查间隔</label><input class="input mono" id="abHealthIntv" placeholder="10s"></div>
+                  </div>
+                  <div class="grid-2 tight">
+                    <div class="field"><label data-i18n="IP 白名单（可选）">IP 白名单（可选）</label><div class="chips-field" id="abIPAllow"></div></div>
+                    <div class="field"><label data-i18n="IP 黑名单（可选）">IP 黑名单（可选）</label><div class="chips-field" id="abIPDeny"></div></div>
+                  </div>
+                  <div class="help" data-i18n="白名单非空时只允许名单内 IP/网段访问，其余返回 403；黑名单始终拒绝。支持单个 IP 与 CIDR 网段，回车或逗号添加、可直接粘贴多个（最多 32 项）；站点前有 CDN/反代时需同时配置「可信代理」。">白名单非空时只允许名单内 IP/网段访问，其余返回 403；黑名单始终拒绝。支持单个 IP 与 CIDR 网段，回车或逗号添加、可直接粘贴多个（最多 32 项）；站点前有 CDN/反代时需同时配置「可信代理」。</div>
+                  <div class="field checks"><label><input type="checkbox" id="abHTTPS"> <span data-i18n="启用 HTTPS">启用 HTTPS</span></label><label><input type="checkbox" id="abHSTS"> <span data-i18n="HSTS 严格传输安全">HSTS 严格传输安全</span></label><label><input type="checkbox" id="abCompress"> <span data-i18n="gzip / zstd 压缩">gzip / zstd 压缩</span></label></div>
+                  <div class="grid-3 tight" id="abTLSOptions">
+                    <div class="field"><label data-i18n="证书方式">证书方式</label><select class="input" id="abTLSMode">
+                      <option value="auto" data-i18n="自动申请（Let's Encrypt / ZeroSSL）">自动申请（Let's Encrypt / ZeroSSL）</option>
+                      <option value="internal" data-i18n="内部自签（Caddy 本地 CA）">内部自签（Caddy 本地 CA）</option>
+                      <option value="custom" data-i18n="自定义证书文件">自定义证书文件</option>
+                    </select></div>
+                    <div class="field"><label data-i18n="最低 TLS 版本">最低 TLS 版本</label><select class="input" id="abTLSMin">
+                      <option value="" data-i18n="默认（TLS 1.2 / 1.3）">默认（TLS 1.2 / 1.3）</option>
+                      <option value="1.2">TLS 1.2</option>
+                      <option value="1.3">TLS 1.3</option>
+                    </select></div>
+                    <div class="field" id="abACMEField"><label data-i18n="ACME 邮箱（可选）">ACME 邮箱（可选）</label><input class="input mono" id="abACMEEmail" placeholder="me@example.com"></div>
+                  </div>
+                  <div class="grid-2 tight" id="abTLSCustom" hidden>
+                    <div class="field"><label data-i18n="证书文件（PEM，含证书链）">证书文件（PEM，含证书链）</label><input class="input mono" id="abTLSCert" placeholder="C:/certs/fullchain.pem"></div>
+                    <div class="field"><label data-i18n="私钥文件（PEM）">私钥文件（PEM）</label><input class="input mono" id="abTLSKey" placeholder="C:/certs/privkey.pem"></div>
+                  </div>
+                  <div class="help" id="abTLSHint" hidden></div>
+                  <div class="help" id="advBasicStatus"></div>
+                </div>
+                <div>
+                  <div class="opt-top"><b data-i18n="等效配置对照">等效配置对照</b><span class="note" data-i18n="左：Caddyfile · 右：/adapt 产出的原生 JSON">左：Caddyfile · 右：/adapt 产出的原生 JSON</span></div>
+                  <div class="code-grid">
+                    <pre class="preview mono" id="advBasicCaddy"></pre>
+                    <pre class="preview mono" id="advBasicJSON"></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tier 2 20 项高级选项 -->
+        <div class="tier" id="tier-options" hidden>
+          <div class="card">
+            <div class="card-head"><div><div class="card-title" data-i18n="20 项高级选项">20 项高级选项</div><div class="card-desc" data-i18n="来源于 Caddy 高频待补能力；每项都带参数说明与等效配置预览，保存时仍走 /adapt 预检 → /load 热加载">来源于 Caddy 高频待补能力；每项都带参数说明与等效配置预览，保存时仍走 /adapt 预检 → /load 热加载</div></div><div class="head-tools"><select class="input short" id="advOptSite" onchange="loadOptionsTier()"></select><button class="btn btn-primary btn-sm" id="advOptSaveBtn" onclick="saveOptionsTier()" data-i18n="保存并生效">保存并生效</button></div></div>
+            <div class="card-body">
+              <div class="empty-state" id="advOptEmpty" hidden>
+                <b data-i18n="还没有可配置的站点">还没有可配置的站点</b>
+                <span data-i18n="先到「站点与反代」新增一个站点，再回来配置这 20 项高级选项。">先到「站点与反代」新增一个站点，再回来配置这 20 项高级选项。</span>
+                <button class="btn btn-primary btn-sm" onclick="go('sites');openSiteForm()" data-i18n="去新增站点">去新增站点</button>
+              </div>
+              <div id="advOptions"></div>
+            </div>
+          </div>
+          <div class="card" id="advOptCompareCard">
+            <div class="card-head"><div class="card-title" data-i18n="等效配置对照">等效配置对照</div><span class="note" id="advOptStatus"></span></div>
+            <div class="card-body"><div class="code-grid"><pre class="preview mono" id="advOptCaddy"></pre><pre class="preview mono" id="advOptJSON"></pre></div></div>
+          </div>
+        </div>
+
+        <!-- Tier 3 手写源码 -->
+        <div class="tier" id="tier-source" hidden>
+          <div class="card">
+            <div class="card-head">
+              <div><div class="card-title" data-i18n="手写配置（Caddyfile / 原生 JSON）">手写配置（Caddyfile / 原生 JSON）</div><div class="card-desc" data-i18n="覆盖 Caddy 全部语法；保存前先静态检查与 /adapt 预检">覆盖 Caddy 全部语法；保存前先静态检查与 /adapt 预检</div></div>
+              <div style="display:flex;gap:8px">
+                <button class="btn btn-ghost btn-sm" onclick="loadConfig()" data-i18n="重新读取">重新读取</button>
+                <button class="btn btn-ghost btn-sm" onclick="runCheck()" id="checkBtn" data-i18n="语法检查 / 预检">语法检查 / 预检</button>
+                <button class="btn btn-primary btn-sm" onclick="saveAdvanced()" data-i18n="保存并生效">保存并生效</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="editor-wrap">
+                <pre class="line-nums mono" id="advLines" aria-hidden="true">1</pre>
+                <textarea class="input mono editor" id="advEditor" spellcheck="false" placeholder="example.com {&#10;    reverse_proxy 127.0.0.1:8080&#10;}"></textarea>
+              </div>
+              <div class="check-bar">
+                <span class="tag" id="checkStatus" data-i18n="尚未检查">尚未检查</span>
+                <span class="note" id="advFormat"></span>
+                <span class="spacer"></span>
+                <button class="btn btn-ghost btn-sm" onclick="toggleDict()" data-i18n="配置文档">配置文档</button>
+              </div>
+              <div class="issues" id="checkIssues"></div>
+              <div class="dict-panel" id="dictPanel" hidden>
+                <input class="input" id="dictSearch" placeholder="搜索指令或用途，例如 health / 压缩 / 重定向" data-i18n-placeholder="搜索指令或用途，例如 health / 压缩 / 重定向" oninput="renderDict()">
+                <div id="dictGroups" class="dict-groups"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 设置 ============ -->
+      <section class="page" id="page-settings">
+        <div class="card">
+          <div class="card-head"><div class="card-title" data-i18n="Caddy 二进制与托管">Caddy 二进制与托管</div><span class="tag" data-i18n="可拆卸更换">可拆卸更换</span></div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div>
+                <div class="field"><label data-i18n="Caddy 可执行文件路径">Caddy 可执行文件路径</label>
+                  <div style="display:flex;gap:8px"><input class="input mono" id="caddyPathInput" placeholder="./caddy.exe"><button class="btn btn-primary" onclick="saveCaddyPath()" data-i18n="应用路径">应用路径</button><button class="btn btn-ghost" onclick="detectVersion()" data-i18n="替换并检测">替换并检测</button></div>
+                  <div class="help" data-i18n="优先查找同目录文件。升级 Caddy 时直接替换这个文件，GUI 无需重新编译。">优先查找同目录文件。升级 Caddy 时直接替换这个文件，GUI 无需重新编译。</div>
+                </div>
+                <div class="kv-grid">
+                  <div class="about-kv"><span data-i18n="当前版本">当前版本</span><b class="mono" id="stBinVer">—</b></div>
+                  <div class="about-kv"><span data-i18n="SHA-256">SHA-256</span><b class="mono" id="stBinSha">—</b></div>
+                  <div class="about-kv"><span data-i18n="检测时间">检测时间</span><b class="mono" id="stBinAt">—</b></div>
+                  <div class="about-kv"><span data-i18n="Caddy 运行状态">Caddy 运行状态</span><b id="stRunState">—</b></div>
+                  <div class="about-kv"><span data-i18n="Admin API 状态">Admin API 状态</span><b id="stAdminState">—</b></div>
+                  <div class="about-kv"><span data-i18n="Admin API 地址">Admin API 地址</span><b class="mono" id="stAdmin">—</b></div>
+                </div>
+              </div>
+              <div>
+                <div class="field"><label data-i18n="Caddy 存储目录（证书 / 状态，可选）">Caddy 存储目录（证书 / 状态，可选）</label>
+                  <div style="display:flex;gap:8px"><input class="input mono" id="stStorageDir" placeholder="留空自动探测" data-i18n-placeholder="留空自动探测"><button class="btn btn-ghost" onclick="saveStorageDir()" data-i18n="保存目录">保存目录</button></div>
+                  <div class="help" data-i18n="用于证书页读取 certificates/**/*.crt；留空时自动探测 Caddy 默认存储目录（Windows 为 %AppData%\Caddy）。">用于证书页读取 certificates/**/*.crt；留空时自动探测 Caddy 默认存储目录（Windows 为 %AppData%\Caddy）。</div>
+                </div>
+                <div class="note-bar" data-i18n="由面板启动 / 停止 Caddy：启动用 caddy run --resume（恢复上次 autosave 配置），停止走 POST /stop 优雅退出。">由面板启动 / 停止 Caddy：启动用 caddy run --resume（恢复上次 autosave 配置），停止走 POST /stop 优雅退出。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="运行偏好">运行偏好</div></div>
+            <div class="card-body">
+              <div class="switch-row"><div><b data-i18n="退出面板时保持 Caddy 运行">退出面板时保持 Caddy 运行</b><div class="help" data-i18n="关闭控制台窗口会最小化到系统托盘，Caddy 继续运行；通过托盘或「退出程序」真正退出面板时，关闭此项会同时停止由面板启动的 Caddy。">关闭控制台窗口会最小化到系统托盘，Caddy 继续运行；通过托盘或「退出程序」真正退出面板时，关闭此项会同时停止由面板启动的 Caddy。</div></div><label class="switch"><input type="checkbox" id="swKeepRunning" onchange="saveSettings()"><span class="slider"></span></label></div>
+              <div class="switch-row"><div><b data-i18n="写入前自动快照">写入前自动快照</b><div class="help" data-i18n="每次应用配置前自动保存当前 Caddy 配置，可在「配置快照」一键回滚。">每次应用配置前自动保存当前 Caddy 配置，可在「配置快照」一键回滚。</div></div><label class="switch"><input type="checkbox" id="swAutoSnapshot" onchange="saveSettings()"><span class="slider"></span></label></div>
+              <div class="switch-row"><div><b data-i18n="全局按域名指标（metrics per_host）">全局按域名指标（metrics per_host）</b><div class="help" data-i18n="开启后生成的 Caddyfile 顶部会加入 metrics { per_host }，/metrics 按 Host 拆分标签。">开启后生成的 Caddyfile 顶部会加入 metrics { per_host }，/metrics 按 Host 拆分标签。</div></div><label class="switch"><input type="checkbox" id="swPerHost" onchange="saveSettings()"><span class="slider"></span></label></div>
+              <div class="note-bar" data-i18n="已内置无控制台子进程封装：启动 Caddy、检测版本、哈希密码都不会弹出黑色控制台窗口。">已内置无控制台子进程封装：启动 Caddy、检测版本、哈希密码都不会弹出黑色控制台窗口。</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title" data-i18n="运行模式与安全边界">运行模式与安全边界</div></div>
+            <div class="card-body">
+              <div class="kv-grid">
+                <div class="about-kv"><span data-i18n="运行模式">运行模式</span><b class="mono" id="stMode">—</b></div>
+                <div class="about-kv"><span data-i18n="面板监听地址">面板监听地址</span><b class="mono" id="stListen">—</b></div>
+                <div class="about-kv"><span data-i18n="身份验证">身份验证</span><b id="authModeText">—</b></div>
+                <div class="about-kv"><span data-i18n="数据目录">数据目录</span><b class="mono" id="stData">—</b></div>
+              </div>
+              <div class="sec-note" style="margin-top:12px"><b data-i18n="安全基线">安全基线</b><ul class="bullets">
+                <li data-i18n="Admin API 仅 127.0.0.1:2019，拒绝非本机地址">Admin API 仅 127.0.0.1:2019，拒绝非本机地址</li>
+                <li data-i18n="Web 模式 / 非本机监听强制管理员密码（PBKDF2-SHA256，随机盐）">Web 模式 / 非本机监听强制管理员密码（PBKDF2-SHA256，随机盐）</li>
+                <li data-i18n="Host / Origin 校验 + CSRF Token 防 DNS rebinding 与跨站提交">Host / Origin 校验 + CSRF Token 防 DNS rebinding 与跨站提交</li>
+                <li data-i18n="域名 / 上游 / 高级参数白名单校验，exec 使用绝对路径且不经 shell">域名 / 上游 / 高级参数白名单校验，exec 使用绝对路径且不经 shell</li>
+                <li data-i18n="写配置前快照 + /adapt 预检 + 失败自动保留旧配置">写配置前快照 + /adapt 预检 + 失败自动保留旧配置</li>
+              </ul></div>
+              <details class="details"><summary data-i18n="Web 模式常驻示例（systemd）">Web 模式常驻示例（systemd）</summary><pre class="preview mono small" data-i18n-html="webModeSample">./easycaddyui --mode web --addr 0.0.0.0:8090 --no-gui --password 'change-me'
+# 可用 systemd / Windows 服务包装器常驻运行；建议前置 HTTPS 反代并限制来源 IP</pre></details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 关于 ============ -->
+      <section class="page" id="page-about">
+        <div class="card about-card">
+          <div class="about-hero">
+            <div class="about-logo"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b74b0"/><path d="M 352 160 A 136 136 0 1 0 352 352" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round"/><line x1="292" y1="256" x2="410" y2="256" stroke="#fff" stroke-width="46" stroke-linecap="round"/><path d="M 386 210 L 450 256 L 386 302 Z" fill="#fff"/></svg></div>
+            <h2 class="about-name">EasyCaddyUI</h2>
+            <p class="about-tagline" data-i18n="Caddy 图形化管理">Caddy 图形化管理</p>
+            <button class="about-version mono" id="aboutUiVer" type="button">v0.1.0</button>
+            <div class="about-meta">
+              <div class="about-meta-item" id="aboutBundledRow" hidden><span data-i18n="随附 Caddy 版本">随附 Caddy 版本</span><b class="mono" id="aboutCaddyVer">v2.11.9</b></div>
+              <div class="about-meta-item"><span data-i18n="许可证">许可证</span><b class="mono">Apache-2.0</b></div>
+            </div>
+            <div class="about-links-row">
+              <a class="about-link" href="https://github.com/TamKingsley/EasyCaddyUI" target="_blank" rel="noopener">
+                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span>
+              </a>
+              <a class="about-link" href="https://cnb.cool/TamKingsley/EasyCaddyUI" target="_blank" rel="noopener">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.8 1.7 2.7 3.8 2.7 6.2S9.8 12.5 8 14.2C6.2 12.5 5.3 10.4 5.3 8S6.2 3.5 8 1.8z"/></svg><span>CNB</span>
+              </a>
+            </div>
+          </div>
+          <div class="about-more" id="aboutMore" hidden>
+            <div class="about-more-title" data-i18n="许可与开源依赖">许可与开源依赖</div>
+            <div class="about-cols">
+              <div>
+                <div class="about-sub" data-i18n="责任边界">责任边界</div>
+                <p class="about-p" data-i18n-html="noteBoundary">Caddy 主体（HTTP / TLS / ACME / 反向代理 / 日志 / 指标）由上游 <a href="https://github.com/caddyserver/caddy" target="_blank" rel="noopener">caddyserver/caddy</a> 负责；Full 合并包仅原样随附<strong>官方 Caddy v2.11.9 二进制</strong>（Apache-2.0），Lite 包不含 Caddy 二进制、由用户自行提供。EasyCaddyUI 只服务 UI 管理层面，底层实现全部是 Caddy。</p>
+                <p class="about-p" data-i18n-html="noteLicense">管理页面与后端采用 Apache-2.0。<strong>Caddy®</strong> 为 Stack Holdings GmbH 注册商标，本项目为独立社区项目，与 Caddy 官方无关，不使用官方 Logo。</p>
+              </div>
+              <div>
+                <div class="about-sub" data-i18n="引用的开源项目">引用的开源项目</div>
+                <ul class="dep-list">
+                  <li><div class="dep-name"><a href="https://github.com/caddyserver/caddy" target="_blank" rel="noopener">Caddy v2.11.9</a></div><div class="dep-desc" data-i18n="底层 Web 服务器与反向代理（Full 包原样随附官方二进制）">底层 Web 服务器与反向代理（Full 包原样随附官方二进制）</div><em class="dep-lic mono">Apache-2.0</em></li>
+                  <li><div class="dep-name"><a href="https://github.com/caddyserver/certmagic" target="_blank" rel="noopener">CertMagic</a></div><div class="dep-desc" data-i18n="Caddy 内置 ACME 自动签发与续期引擎">Caddy 内置 ACME 自动签发与续期引擎</div><em class="dep-lic mono">Apache-2.0</em></li>
+                  <li><div class="dep-name"><a href="https://caddyserver.com/docs/caddyfile" target="_blank" rel="noopener" data-i18n="Caddyfile 文档">Caddyfile 文档</a></div><div class="dep-desc" data-i18n="语法参考与补全字典依据（仅文档，未复制代码）">语法参考与补全字典依据（仅文档，未复制代码）</div><em class="dep-lic mono">Apache-2.0</em></li>
+                  <li><div class="dep-name"><span class="mono">assets/*.svg</span></div><div class="dep-desc" data-i18n="本项目原创图标与字标">本项目原创图标与字标</div><em class="dep-lic mono">Apache-2.0</em></li>
+                </ul>
+                <div class="about-sub" data-i18n="版本识别">版本识别</div>
+                <p class="about-p" data-i18n="替换 Caddy 二进制后，在「设置」点击「检测版本」即可自动识别版本与 SHA-256。完整许可与致谢见仓库 LICENSE、NOTICE 与 README。">替换 Caddy 二进制后，在「设置」点击「检测版本」即可自动识别版本与 SHA-256。完整许可与致谢见仓库 LICENSE、NOTICE 与 README。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

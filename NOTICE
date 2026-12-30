@@ -1,0 +1,23 @@
+EasyCaddyUI
+Copyright 2026 TamKingsley
+
+This product includes software developed by the Caddy project
+(https://github.com/caddyserver/caddy), licensed under the Apache License 2.0.
+
+Full bundles ship an unmodified official Caddy binary (v2.11.9) alongside the
+EasyCaddyUI management UI. Caddy's core HTTP/TLS/ACME/reverse-proxy/logging/metrics
+implementation is maintained solely by the upstream Caddy project. EasyCaddyUI
+only provides a management interface and configuration control layer.
+
+This product uses Caddy's built-in CertMagic (Apache License 2.0) indirectly
+through the Caddy binary.
+
+"Caddy" is a registered trademark of Stack Holdings GmbH. EasyCaddyUI is an
+independent community project and is not affiliated with, sponsored by, or
+endorsed by the Caddy project or Stack Holdings GmbH.
+
+Chinese summary / 中文说明：
+本项目的 Full 合并包随附原样分发的官方 Caddy v2.11.9 二进制（Apache-2.0）。
+Caddy 主体由上游 caddyserver/caddy 负责，EasyCaddyUI 仅提供 UI 管理页面与配置
+控制层，不对 Caddy 源码做任何修改。"Caddy®" 为 Stack Holdings GmbH 注册商标，
+本项目与 Caddy 官方无关。
