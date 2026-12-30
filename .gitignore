@@ -27,3 +27,8 @@ config.local.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# Internal / design docs (local only, not published)
+/PRD.md
+/index.html
+/easycaddyui-brand.html

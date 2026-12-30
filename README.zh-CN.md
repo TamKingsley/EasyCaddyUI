@@ -56,7 +56,7 @@ caddyfile.go / stats.go / certs.go / syntax.go          ← 高级选项生成�
 platform_*.go                                           ← 无控制台构建、桌面窗口、单实例（setNoWindow / setLaunchWindow）
 web/                                                    ← 内嵌 Web UI（默认液态玻璃 · 中/英 · 深/浅色）
 assets/app.ico                                          ← 应用图标（已嵌入 Windows exe 资源）
-PRD.md / RELEASE.md                                     ← 产品需求与发版流程
+RELEASE.md                                                  ← 发版流程
 ```
 
 ### 快速开始（Windows）

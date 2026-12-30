@@ -56,7 +56,7 @@ caddyfile.go / stats.go / certs.go / syntax.go          ← advanced option gene
 platform_*.go                                           ← console-less build, desktop window, single instance (setNoWindow / setLaunchWindow)
 web/                                                    ← embedded Web UI (liquid glass default · ZH/EN · dark/light)
 assets/app.ico                                          ← app icon (embedded into the Windows exe resource)
-PRD.md / RELEASE.md                                     ← product requirements and release process
+RELEASE.md                                                  ← release process
 ```
 
 ### Quick start (Windows)
