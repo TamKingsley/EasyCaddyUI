@@ -107,6 +107,8 @@ if (curated) {
 
 const notes = `# EasyCaddyUI ${tag} · ${tag === "v0.1.0" ? "首个版本 / First Release" : "版本说明 / Release Notes"}
 
+> 预发布版本 / Pre-release
+
 ${body}
 `;
 
