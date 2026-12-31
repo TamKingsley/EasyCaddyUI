@@ -8,7 +8,6 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const tag = (process.env.TAG ?? process.env.GITHUB_REF_NAME ?? "").trim();
-const caddyVersion = (process.env.CADDY_VERSION ?? "v2.11.9").trim();
 const sourceFile = process.env.RELEASE_NOTES_SOURCE ?? "RELEASE_NOTES.md";
 const outputFile = process.env.OUTPUT_FILE ?? "release-notes.md";
 
@@ -106,31 +105,9 @@ if (curated) {
   console.log(`[release-notes] no curated section for ${tag}, generated from git log (${subjects.length} commits)`);
 }
 
-const footer = `---
-
-## 如何使用 / How to use
-
-- **中文**：下载并解压对应平台的 Full 包，双击 \`easycaddyui.exe\`（无黑色控制台窗口），自动打开本地面板 \`http://127.0.0.1:8090\` → 点击「启动 Caddy」→ 添加站点或用表单 / 高级选项编辑配置；关闭窗口会最小化到系统托盘，右键托盘图标可退出。Lite 包仅含面板，需自备官方 Caddy 并在设置中指定路径。
-- **English**: Extract the Full package for your platform and double-click \`easycaddyui.exe\` (no console window); the local panel opens at \`http://127.0.0.1:8090\` → click **Start** to launch Caddy → add sites or edit config with the form / advanced options. Closing the window minimizes to the system tray; right-click the tray icon to quit. Lite contains the GUI only — bring your own official Caddy binary and set its path in Settings.
-
-## 下载与校验 / Downloads & Verification
-
-| 包 / Package | 内容 / Contents |
-|---|---|
-| **Full** \`EasyCaddyUI-Full-${tag}-caddy-${caddyVersion}-<os>-<arch>.zip\` | 面板 + 未修改的官方 Caddy ${caddyVersion}（Apache-2.0，附 \`LICENSE.caddy\`） / GUI + unmodified official Caddy ${caddyVersion} (Apache-2.0, with \`LICENSE.caddy\`) |
-| **Lite** \`EasyCaddyUI-Lite-${tag}-<os>-<arch>.zip\` | 仅面板，需自备 Caddy / GUI only, bring your own Caddy |
-
-- **平台 / Platforms**：Windows · Linux · macOS（amd64 / arm64）
-- **校验 / Verify**：\`sha256sum -c SHA256SUMS\`；Windows PowerShell 可用 \`Get-FileHash <文件> -Algorithm SHA256\` 与 \`SHA256SUMS\` 比对 / compare with \`SHA256SUMS\`.
-- **责任边界 / Scope**：Caddy 主体（HTTP/TLS/ACME/反代/日志/指标）由上游 [caddyserver/caddy](https://github.com/caddyserver/caddy) 维护；EasyCaddyUI 仅提供管理界面，Full 包中的官方 Caddy 二进制可拆卸替换，面板会自动识别其版本与 SHA-256。 / Caddy core is maintained upstream by caddyserver/caddy; EasyCaddyUI only provides the management UI, and the bundled official Caddy binary is replaceable with automatic version / SHA-256 detection.
-- **预发布 / Pre-release**：当前为预发布版本，欢迎反馈与测试 / This is a pre-release; feedback and testing are welcome.
-- **许可 / License**：[Apache-2.0](LICENSE)`;
-
-const notes = `# EasyCaddyUI ${tag} · ${tag === "v0.1.0" ? "首个版本 / First Release" : "更新日志 / Release Notes"}
+const notes = `# EasyCaddyUI ${tag} · ${tag === "v0.1.0" ? "首个版本 / First Release" : "版本说明 / Release Notes"}
 
 ${body}
-
-${footer}
 `;
 
 writeFileSync(resolve(outputFile), notes, "utf8");

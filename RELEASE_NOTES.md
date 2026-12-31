@@ -28,12 +28,3 @@ EasyCaddyUI v0.1.0 is the first public release: a graphical management UI for th
 - **Desktop experience (Windows)**: machine-wide single instance with no black console window; closing the window minimizes to the system tray while Caddy keeps serving, and the tray menu opens the console, starts/stops Caddy or quits; port conflicts detect an existing panel or pick the next free port; whether quitting stops panel-managed Caddy is configurable.
 - **Lightweight, bilingual & replaceable Caddy**: Go standard-library single-file backend with embedded Web UI, zero third-party runtime dependencies; liquid glass look by default, full ZH / EN and dark / light switching; Full bundles official Caddy, replaceable with any newer official build with automatic version / SHA-256 detection.
 
-### 中文 · 本版说明
-
-- 首个公开发布版本（Pre-release），包含上述完整能力，提供 Windows / Linux / macOS 的 amd64 与 arm64 共 12 个安装包及 `SHA256SUMS`。
-- Full 包随附未修改的官方 Caddy v2.11.9；Lite 包仅含面板，需自备 Caddy。
-
-### English · Release notes
-
-- First public release (Pre-release) with the full feature set above: 12 packages across Windows / Linux / macOS (amd64 & arm64) plus `SHA256SUMS`.
-- Full bundles unmodified official Caddy v2.11.9; Lite contains the GUI only and requires your own Caddy binary.

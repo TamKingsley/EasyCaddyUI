@@ -47,7 +47,7 @@ Full 包内附 EasyCaddyUI 的 `LICENSE` / `NOTICE` 与上游 Caddy 的 `LICENSE
 
 ## 4. Release 说明（中英文对照）
 
-每个版本的 Release 正文只写**版本特色 / 改进与新增能力**，中英对照，源稿在 `RELEASE_NOTES.md`，由 `scripts/generate-release-notes.mjs` 生成并同步到 GitHub 与 CNB。Full / Lite 包说明、官方 Caddy 版本、校验方式与责任边界由脚本自动附加。
+Release 正文只写**版本特色 / 改进与新增能力**，中英对照；源稿在 `RELEASE_NOTES.md`，由 `scripts/generate-release-notes.mjs` 生成并同步到 GitHub 与 CNB Release。
 
 ## 5. 所需密钥配置
 
