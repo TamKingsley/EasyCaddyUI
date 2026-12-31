@@ -1,10 +1,4 @@
-# Release Notes 源稿 / 发布说明源稿
-
-> 每个版本维护一段中英文对照说明，发版脚本 `scripts/generate-release-notes.mjs` 会提取对应 `## vX.Y.Z` 段落并自动拼接下载与校验信息，生成 GitHub / CNB Release 正文。
-> Maintain one bilingual `## vX.Y.Z` section per release. The generator extracts the matching section and appends the shared download / verification footer. If a section is missing, it falls back to the commit list between tags.
->
-> **写法建议 / Guidelines**：首版重点介绍「特色与能力」；后续版本重点写「改进与新增能力」，突出用户可感知的变化，不写开发过程性内容。
-> For the first release, emphasize **features & capabilities**; for later releases, focus on **improvements & new capabilities** from a user's perspective.
+# EasyCaddyUI Release Notes / 发布说明
 
 ## v0.1.0
 
@@ -43,13 +37,3 @@ EasyCaddyUI v0.1.0 is the first public release: a graphical management UI for th
 
 - First public release (Pre-release) with the full feature set above: 12 packages across Windows / Linux / macOS (amd64 & arm64) plus `SHA256SUMS`.
 - Full bundles unmodified official Caddy v2.11.9; Lite contains the GUI only and requires your own Caddy binary.
-
-<!--
-## vX.Y.Z
-
-### 中文 · 改进与新增能力
-- ...
-
-### English · Improvements & New Capabilities
-- ...
--->

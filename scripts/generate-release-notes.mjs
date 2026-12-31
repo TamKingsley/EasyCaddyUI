@@ -95,11 +95,11 @@ if (curated) {
     ? subjects.map((s) => `- ${s}`).join("\n")
     : "- See commit history / 详见提交记录";
   body = [
-    `### 中文 · 改进与新增能力（自动提取自 ${scope}）`,
+    "### 中文 · 改进与新增能力",
     "",
     list,
     "",
-    `### English · Improvements & New Capabilities (auto-generated from ${scope})`,
+    "### English · Improvements & New Capabilities",
     "",
     list,
   ].join("\n");
@@ -123,8 +123,6 @@ const footer = `---
 - **许可 / License**：[Apache-2.0](LICENSE)`;
 
 const notes = `# EasyCaddyUI ${tag} · ${tag === "v0.1.0" ? "首个版本 / First Release" : "更新日志 / Release Notes"}
-
-> 中文 / English bilingual release notes · Pre-release
 
 ${body}
 
