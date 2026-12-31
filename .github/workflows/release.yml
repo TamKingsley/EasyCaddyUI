@@ -154,24 +154,14 @@ jobs:
           pattern: assets-*
           merge-multiple: true
           path: release-assets
-      - name: Generate SHA256SUMS and release notes
+      - name: Generate SHA256SUMS and bilingual release notes
         env:
           TAG: ${{ github.ref_name }}
+          CADDY_VERSION: ${{ env.CADDY_VERSION }}
         run: |
           set -euo pipefail
           (cd release-assets && sha256sum *.zip > SHA256SUMS)
-          {
-            echo "EasyCaddyUI $TAG (Pre-release)"
-            echo
-            echo "Full packages bundle the **official Caddy $CADDY_VERSION binary** (Apache-2.0), unmodified and replaceable. EasyCaddyUI only provides the management UI; Caddy core is maintained by caddyserver/caddy."
-            echo
-            echo "Included Caddy binary: $CADDY_VERSION (verify with \`caddy version\` or the UI's Detect version button)."
-            echo "Upstream Caddy license (LICENSE.caddy) is included in every Full package."
-            echo
-            echo "Lite packages contain only the GUI; bring your own Caddy binary."
-            echo
-            echo "SHA256 checksums are in SHA256SUMS."
-          } > release-notes.md
+          node scripts/generate-release-notes.mjs
           cat release-notes.md
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2

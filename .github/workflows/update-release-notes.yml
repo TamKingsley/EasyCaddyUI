@@ -1,0 +1,43 @@
+name: Update release notes
+
+# Manually refresh bilingual notes for any existing tag (e.g. v0.1.0) after RELEASE_NOTES.md changes.
+# Run from Actions -> "Update release notes" -> Run workflow -> enter tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to update, e.g. v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CADDY_VERSION: v2.11.9
+
+jobs:
+  update-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Generate bilingual release notes
+        env:
+          TAG: ${{ inputs.tag }}
+          CADDY_VERSION: ${{ env.CADDY_VERSION }}
+        run: node scripts/generate-release-notes.mjs
+      - name: Update GitHub release description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release edit "$TAG" --body-file release-notes.md
+      - name: Update CNB release description
+        if: ${{ secrets.CNB_TOKEN != '' }}
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_REPO: ${{ secrets.CNB_REPO }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_NOTES_FILE: release-notes.md
+        run: node scripts/patch-cnb-release-notes.mjs

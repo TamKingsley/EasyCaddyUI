@@ -45,15 +45,15 @@
 
 Full 包内附 EasyCaddyUI 的 `LICENSE` / `NOTICE` 与上游 Caddy 的 `LICENSE.caddy`（Caddy 官方包仅提供 LICENSE，无 NOTICE）。
 
-## 4. Release 说明必填内容
+## 4. Release 说明（中英文对照）
 
-每次 Release 正文必须明确写出：
+每个版本的正文由 `scripts/generate-release-notes.mjs` 生成，并自动同步到 GitHub 与 CNB Release：
 
-- 当前 EasyCaddyUI 版本与「预发布 / Pre-release」标记；
-- **Full 包内含的官方 Caddy 二进制版本**（如 `v2.11.9`）、来源 `caddyserver/caddy` 与校验值；
-- 责任边界：Caddy 主体（HTTP/TLS/ACME/反代/日志/指标）由上游负责，本项目只提供管理 UI，Caddy 二进制可拆卸替换；
-- Lite 包不含 Caddy，需自备；
-- `SHA256SUMS` 校验方式。
+- **按版本维护源稿**：在 `RELEASE_NOTES.md` 中新增一段 `## vX.Y.Z`，按「中文 · 改进与新增能力 / English · Improvements & New Capabilities」对照撰写；首版 `v0.1.0` 以「特色与能力 / Highlights & Capabilities」为主。重点写用户可感知的改进与能力，不写开发过程性内容。
+- **缺省回退**：若某版本未写源稿，脚本自动用 `git log <上一 tag>..<当前 tag>` 生成双语变更列表，不会漏发说明。
+- **公共信息自动拼接**：Full / Lite 包说明（含官方 Caddy 版本与 `LICENSE.caddy`）、支持平台、`SHA256SUMS` 校验方式、责任边界、预发布标记与两端仓库链接。
+- 本地预览：`TAG=v0.1.0 CADDY_VERSION=v2.11.9 node scripts/generate-release-notes.mjs`，产物为 `release-notes.md`（已加入 `.gitignore`）。
+- **回填已有版本说明**：修改 `RELEASE_NOTES.md` 并合并到 `main` 后，在 GitHub Actions 运行 `Update release notes`，填入 tag（如 `v0.1.0`），即可一键同步刷新 GitHub 与 CNB 两端 Release 正文，无需重新构建资产。
 
 ## 5. 所需密钥配置
 
