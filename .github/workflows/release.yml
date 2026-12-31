@@ -96,7 +96,7 @@ jobs:
           mkdir -p caddy-in
           gh release download "$CADDY_VERSION" --repo caddyserver/caddy --pattern "$CADDY_ASSET" --pattern "caddy_${CADDY_NUM}_checksums.txt" --dir caddy-in
           # Caddy official checksums.txt uses SHA-512
-          grep "  ${CADDY_ASSET}$" "caddy-in/caddy_${CADDY_NUM}_checksums.txt" | sha512sum -c -
+          (cd caddy-in && grep "  ${CADDY_ASSET}$" "caddy_${CADDY_NUM}_checksums.txt" | sha512sum -c -)
           if [[ "${{ matrix.ext }}" == "zip" ]]; then
             unzip -o "caddy-in/$CADDY_ASSET" -d caddy-in/extracted
           else
