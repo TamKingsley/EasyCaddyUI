@@ -70,7 +70,9 @@ Caddy 自带的 Admin API 默认只监听 `127.0.0.1:2019`，本身没有密码�
 | `--mode web`（远程/反代）或监听非回环地址 | **必须** | 未指定 `--password` 时自动生成随机密码，写入 `data/easycaddyui.log` |
 | `--auth on` | 必须 | 即使是本机也强制登录 |
 
-常用参数：`--no-gui`（不弹桌面窗口，仅作为 Web 服务）、`--addr`、`--data-dir`、`--caddy-path`、`--auth auto|on|off`、`--password`。
+常用参数：`--no-gui`（不弹桌面窗口，仅作为 Web 服务）、`--addr`、`--data-dir`、`--caddy-path`、`--auth auto|on|off`、`--password`、`--allowed-hosts`。
+
+反代部署时若面板仍监听 `127.0.0.1`，浏览器经域名访问会携带该域名 Host：请用 `--allowed-hosts panel.example.com`（支持逗号分隔、`*.example.com`、`*`，也可设环境变量 `EASYCADDYUI_ALLOWED_HOSTS`）显式放行；监听 `0.0.0.0` / `:8090` 等非回环地址时默认不再拦截局域网 IP / 域名 Host。
 
 ### 目录结构
 

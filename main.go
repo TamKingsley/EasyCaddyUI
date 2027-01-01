@@ -46,6 +46,7 @@ type Config struct {
 	NoGUI        bool
 	Executable   string
 	ExeDir       string
+	AllowedHosts []string
 }
 
 func loadConfig() (*Config, error) {
@@ -68,7 +69,14 @@ func loadConfig() (*Config, error) {
 	flag.StringVar(&cfg.Password, "password", os.Getenv("EASYCADDYUI_PASSWORD"), "管理员密码（仅在启用登录验证时需要，也可设环境变量）")
 	flag.StringVar(&cfg.AuthMode, "auth", "auto", "登录验证：auto（本地关闭 / web 或非本机监听开启）、on、off")
 	flag.BoolVar(&cfg.NoGUI, "no-gui", false, "不打开桌面窗口，仅作为 Web 服务运行")
+	allowedHostsFlag := flag.String("allowed-hosts", os.Getenv("EASYCADDYUI_ALLOWED_HOSTS"), "额外允许访问面板的 Host（逗号分隔，支持 *.example.com 与 *）")
 	flag.Parse()
+	for _, h := range strings.FieldsFunc(*allowedHostsFlag, func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h != "" {
+			cfg.AllowedHosts = append(cfg.AllowedHosts, h)
+		}
+	}
 
 	cfg.Mode = strings.ToLower(strings.TrimSpace(cfg.Mode))
 	if cfg.Mode != "local" && cfg.Mode != "web" {

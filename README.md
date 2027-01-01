@@ -70,7 +70,9 @@ Caddy's own Admin API listens on `127.0.0.1:2019` only and has no password conce
 | `--mode web` (remote / reverse proxy) or non-loopback listen | **Required** | If `--password` is omitted, a random password is generated and written to `data/easycaddyui.log` |
 | `--auth on` | Required | Forces login even on localhost |
 
-Useful flags: `--no-gui` (web service only), `--addr`, `--data-dir`, `--caddy-path`, `--auth auto|on|off`, `--password`.
+Useful flags: `--no-gui` (web service only), `--addr`, `--data-dir`, `--caddy-path`, `--auth auto|on|off`, `--password`, `--allowed-hosts`.
+
+If the panel stays on `127.0.0.1` behind a reverse proxy, allow the public Host explicitly with `--allowed-hosts panel.example.com` (comma-separated, supports `*.example.com` and `*`; env `EASYCADDYUI_ALLOWED_HOSTS` also works). Non-loopback listens such as `0.0.0.0` / `:8090` accept LAN IP and domain Hosts by default.
 
 ### Repository layout
 

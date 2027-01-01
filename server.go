@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io/fs"
+	"net"
 	"net/http"
 	"strings"
 )
@@ -93,28 +94,65 @@ func hostOnly(host string) string {
 	return h
 }
 
-func (s *Server) allowedHosts() map[string]bool {
-	allowed := map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true}
-	cfgHost := hostOnly(s.app.cfg.ListenAddr)
-	if cfgHost != "" && cfgHost != "0.0.0.0" && cfgHost != ":" {
-		allowed[cfgHost] = true
+func (s *Server) allowAnyHost() bool {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(s.app.cfg.ListenAddr))
+	if err != nil {
+		return false
 	}
-	return allowed
+	h := strings.ToLower(strings.Trim(strings.TrimSpace(host), "[]"))
+	return h != "127.0.0.1" && h != "localhost" && h != "::1"
+}
+
+// hostAllowed 判断请求 Host（或 Origin 主机名）是否允许访问面板。
+// 回环监听默认只放行本机地址 + 监听地址主机名 + --allowed-hosts 配置；
+// 非回环监听（如 0.0.0.0 / :8090 的远程或反代部署）不再一律拒绝局域网 IP 与域名。
+func (s *Server) hostAllowed(rawHost string) bool {
+	h := hostOnly(rawHost)
+	if h == "" {
+		return false
+	}
+	if h == "127.0.0.1" || h == "localhost" || h == "::1" {
+		return true
+	}
+	cfgHost := hostOnly(s.app.cfg.ListenAddr)
+	if cfgHost != "" && cfgHost != "0.0.0.0" && cfgHost != "::" && cfgHost != ":" && h == cfgHost {
+		return true
+	}
+	for _, pat := range s.app.cfg.AllowedHosts {
+		pat = strings.ToLower(strings.TrimSpace(pat))
+		pat = strings.TrimSuffix(strings.TrimPrefix(pat, "["), "]")
+		if pat == "*" {
+			return true
+		}
+		if strings.HasPrefix(pat, "*.") {
+			suffix := pat[1:] // ".example.com"
+			if strings.HasSuffix(h, suffix) && len(h) > len(suffix) {
+				return true
+			}
+			continue
+		}
+		if h == pat {
+			return true
+		}
+	}
+	return s.allowAnyHost()
 }
 
 // hostOriginGuard 防 DNS rebinding 与跨站表单提交。
 func (s *Server) hostOriginGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		allowed := s.allowedHosts()
-		if !allowed[hostOnly(r.Host)] {
+		if !s.hostAllowed(r.Host) {
 			http.Error(w, "Host not allowed", http.StatusForbidden)
 			return
 		}
 		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete {
 			origin := r.Header.Get("Origin")
 			if origin != "" {
+				validScheme := strings.HasPrefix(origin, "http://") || strings.HasPrefix(origin, "https://")
 				oh := hostOnly(strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://"))
-				if !allowed[oh] {
+				// 状态变更请求必须同源：即使非回环监听放行了任意 Host，
+				// 也不能让第三方站点通过浏览器发起跨站请求。
+				if !validScheme || oh == "" || !strings.EqualFold(oh, hostOnly(r.Host)) {
 					http.Error(w, "Origin not allowed", http.StatusForbidden)
 					return
 				}
