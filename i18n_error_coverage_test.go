@@ -34,6 +34,8 @@ func TestBackendErrorsHaveEnglishTranslations(t *testing.T) {
 		regexp.MustCompile(`fmt\.Errorf\("([^"]*)"`),
 		regexp.MustCompile(`errors\.New\("([^"]*)"`),
 		regexp.MustCompile(`"error":\s*"([^"]*)"`),
+		// 动态拼接的接口错误（如登录限速 429 的 fmt.Sprintf("登录失败次数过多，请 %d 秒后再试", wait)）
+		regexp.MustCompile(`"error":\s*fmt\.Sprintf\("([^"]*)"`),
 	}
 	seen := map[string]bool{}
 	var samples []string
@@ -127,5 +129,104 @@ console.log('I18N_STATIC_OK ' + keys.size);
 	out, err := exec.Command(node, f.Name()).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "I18N_STATIC_OK") {
 		t.Fatalf("static i18n coverage failed:/n%s/nerr=%v", out, err)
+	}
+}
+
+// 静态语法检查提示（syntax.go 的 Msg）与后端自动生成的快照说明（note 字段）
+// 都以中文存储，英文模式下需由前端 localizeCheckMsg / localizeSnapNote 翻译。
+func TestSyntaxIssuesAndSnapshotNotesLocalized(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found; skip JS translation coverage test")
+	}
+	appJS, err := os.ReadFile("web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(appJS)
+	i := strings.Index(src, "// server-error-i18n:start")
+	j := strings.Index(src, "// server-error-i18n:end")
+	if i < 0 || j <= i {
+		t.Fatal("server-error-i18n markers not found in web/app.js")
+	}
+	errBlock := src[i : j+len("// server-error-i18n:end")]
+
+	// 1) 语法检查消息：扫描 syntax.go 里 Msg 的中文字面量
+	synB, err := os.ReadFile("syntax.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	syn := string(synB)
+	var checkSamples []string
+	seen := map[string]bool{}
+	for _, re := range []*regexp.Regexp{
+		regexp.MustCompile(`Msg:\s*"([^"]*)"`),
+		regexp.MustCompile(`Msg:\s*fmt\.Sprintf\("([^"]*)"`),
+	} {
+		for _, m := range re.FindAllStringSubmatch(syn, -1) {
+			lit := m[1]
+			if !regexp.MustCompile(`\p{Han}`).MatchString(lit) || seen[lit] {
+				continue
+			}
+			seen[lit] = true
+			sample := lit
+			sample = strings.ReplaceAll(sample, "%q", `"x"`)
+			sample = strings.ReplaceAll(sample, "%s", "foo")
+			sample = strings.ReplaceAll(sample, "%d", "1")
+			checkSamples = append(checkSamples, sample)
+		}
+	}
+	if len(checkSamples) < 5 {
+		t.Fatalf("expected syntax issue literals in syntax.go, got %v", checkSamples)
+	}
+
+	// 2) 快照说明：确认后端仍在生成这些文案，再构造实际保存到 note 的字符串样本
+	apiB, _ := os.ReadFile("api.go")
+	trB, _ := os.ReadFile("transfer.go")
+	goSrc := string(apiB) + string(trB)
+	noteExact := []string{"手动快照", "回滚前自动快照", "高级模式写入配置", "切换全局指标选项", "导入 Caddyfile"}
+	for _, n := range noteExact {
+		if !strings.Contains(goSrc, `"`+n+`"`) {
+			t.Fatalf("snapshot note literal %q no longer present in backend; update translation test", n)
+		}
+	}
+	for _, frag := range []string{`"新增站点 "`, `"更新站点 "`, `"删除站点 "`, `"重命名站点 "`, `"导入应用配置（`} {
+		if !strings.Contains(goSrc, frag) {
+			t.Fatalf("snapshot note prefix %s no longer present in backend; update translation test", frag)
+		}
+	}
+	noteSamples := append([]string{}, noteExact...)
+	noteSamples = append(noteSamples,
+		"导入应用配置（2 个站点）",
+		"新增站点 demo.local",
+		"更新站点 demo.local",
+		"删除站点 demo.local",
+		"重命名站点 old.local → new.local",
+	)
+
+	checkJSON, _ := json.Marshal(checkSamples)
+	noteJSON, _ := json.Marshal(noteSamples)
+	script := `let lang = 'en';
+` + errBlock + `
+const check = ` + string(checkJSON) + `;
+const notes = ` + string(noteJSON) + `;
+const cjk = /[\u4e00-\u9fff]/;
+const badCheck = check.filter(s => { const v = localizeCheckMsg(s); return v === s || cjk.test(v); });
+const badNotes = notes.filter(s => { const v = localizeSnapNote(s); return v === s || cjk.test(v); });
+if (badCheck.length || badNotes.length) { console.error(JSON.stringify({ badCheck, badNotes }, null, 1)); process.exit(1); }
+// 中文模式保持原文
+lang = 'zh';
+if (localizeCheckMsg(check[0]) !== check[0] || localizeSnapNote(notes[0]) !== notes[0]) { console.error('zh passthrough broken'); process.exit(1); }
+// 用户自填备注不翻译
+lang = 'en';
+if (localizeSnapNote('我的业务备注') !== '我的业务备注') { console.error('user note must be kept as-is'); process.exit(1); }
+console.log('SYNTAX_NOTES_OK ' + check.length + ' ' + notes.length);
+`
+	f, _ := os.CreateTemp(t.TempDir(), "syntax-notes-*.js")
+	_, _ = f.WriteString(script)
+	_ = f.Close()
+	out, err := exec.Command(node, f.Name()).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "SYNTAX_NOTES_OK") {
+		t.Fatalf("syntax/snapshot note translations incomplete://n%s//nerr=%v", out, err)
 	}
 }

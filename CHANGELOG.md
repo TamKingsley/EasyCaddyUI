@@ -9,6 +9,7 @@ All notable changes to this project / 本项目所有重要变更。
 - **标签就地编辑**：上游地址、IP 白名单 / 黑名单、可信代理的标签支持点击文字直接修改（回车 / 失焦保存、Esc 取消、清空即删除、与其他项重复自动合并），无需删除后重新输入。
 
 ### Fixed / 修复
+- **英文模式残留中文**：补全三类后端来源文案的英文显示——`/api/config/check` 的语法检查提示（双引号 / 反引号 / 花括号未闭合、未知指令等 8 条，见 `localizeCheckMsg`）、后端自动生成的快照说明（手动快照、回滚前自动快照、新增 / 更新 / 删除 / 重命名站点、导入 Caddyfile / 应用配置等，见 `localizeSnapNote`，用户自填备注保持原样）、登录限速 429 的错误提示；语法提示在标签与正文间补空格；无站点时高级编辑器占位注释显示为英文。新增 `TestSyntaxIssuesAndSnapshotNotesLocalized` 并扩展后端错误扫描覆盖 `"error": fmt.Sprintf(...)` 动态错误。
 - **配置解析与站点模型**：注释开头的 Caddyfile 不再被误判为空配置；站点模式（静态 / 重定向 / 反代）严格互斥并按「域名 + 协议」去重；保存高级源码时不再用旧镜像复活已删字段，快照携带站点模型并据此回滚，JSON 写入与回滚后清理过期 Caddyfile 缓存；`/api/config` 优先读取实时配置。
 - **负载均衡策略闭环**：移除无法配置权重的 `weighted_round_robin` 选项，补齐 WRR 权重、`header` / `query`（`field` / `key`）与默认 cookie 名 `lb` 的双向读写；关闭粘性会话时清理裸 `lb_policy`；表单保留外部策略并支持清回 `default`。
 - **运行控制**：强杀兜底确认退出后 `Stop` 返回成功；多 server 配置下站点输出按「小写域名 + 协议」稳定排序（HTTPS 优先）。

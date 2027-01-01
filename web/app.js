@@ -428,13 +428,62 @@ const ERROR_RULES_EN = [
   [/^(.+?)路径不合法$/, m => `Invalid ${ERROR_TERMS_EN[m[1]] || m[1]} path`],
   [/^不支持的配置包版本：(\d+)$/, m => 'Unsupported config bundle version: ' + m[1]],
   [/^站点 (.+) 校验失败：([\s\S]+)$/, m => `Site ${m[1]} failed validation: ${localizeError(m[2])}`],
-  [/^配置包中存在重复站点：(.*)$/, m => 'Duplicate site in config bundle: ' + m[1]]
+  [/^配置包中存在重复站点：(.*)$/, m => 'Duplicate site in config bundle: ' + m[1]],
+  [/^登录失败次数过多，请 (\d+) 秒后再试$/, m => `Too many failed sign-in attempts, try again in ${m[1]}s`]
 ];
 function localizeError(msg) {
   const s = String(msg == null ? '' : msg);
   if (lang !== 'en' || !s) return s;
   if (ERROR_EXACT_EN[s]) return ERROR_EXACT_EN[s];
   for (const [re, fn] of ERROR_RULES_EN) {
+    const m = s.match(re);
+    if (m) return fn(m);
+  }
+  return s;
+}
+// 静态语法检查提示（/api/config/check 返回的 syntax.errors / warnings[].msg），仅英文模式翻译。
+const CHECK_MSG_EXACT_EN = {
+  '双引号未闭合': 'Unclosed double quote',
+  '多余的右花括号 }': 'Unexpected closing brace }',
+  'else 后面缺少 {': 'Missing { after else',
+  '反引号 ` 未闭合': 'Unclosed backtick `',
+  '花括号 { 未闭合': 'Unclosed brace {'
+};
+const CHECK_MSG_RULES_EN = [
+  [/^顶层配置应以站点地址开头并以 \{ 结束：(.+)$/, m => `Top-level line must start with a site address and end with {: ${m[1]}`],
+  [/^reverse_proxy 内出现未知子指令 (.+)（可能是插件指令）$/, m => `Unknown subdirective ${m[1]} inside reverse_proxy (possibly a plugin directive)`],
+  [/^未知指令 (.+)（可能是插件指令或拼写错误）$/, m => `Unknown directive ${m[1]} (possibly a plugin directive or a typo)`]
+];
+function localizeCheckMsg(msg) {
+  const s = String(msg == null ? '' : msg);
+  if (lang !== 'en' || !s) return s;
+  if (CHECK_MSG_EXACT_EN[s]) return CHECK_MSG_EXACT_EN[s];
+  for (const [re, fn] of CHECK_MSG_RULES_EN) {
+    const m = s.match(re);
+    if (m) return fn(m);
+  }
+  return s;
+}
+// 后端自动生成的快照说明（note 字段）；用户自己填写的备注原样返回。
+const SNAP_NOTE_EXACT_EN = {
+  '手动快照': 'Manual snapshot',
+  '回滚前自动快照': 'Auto snapshot before rollback',
+  '高级模式写入配置': 'Advanced config saved',
+  '切换全局指标选项': 'Global metrics option toggled',
+  '导入 Caddyfile': 'Imported Caddyfile'
+};
+const SNAP_NOTE_RULES_EN = [
+  [/^导入应用配置（(\d+) 个站点）$/, m => `Imported app config (${m[1]} sites)`],
+  [/^新增站点 (.+)$/, m => `Site added: ${m[1]}`],
+  [/^更新站点 (.+)$/, m => `Site updated: ${m[1]}`],
+  [/^删除站点 (.+)$/, m => `Site deleted: ${m[1]}`],
+  [/^重命名站点 (.+) → (.+)$/, m => `Site renamed: ${m[1]} → ${m[2]}`]
+];
+function localizeSnapNote(note) {
+  const s = String(note == null ? '' : note);
+  if (lang !== 'en' || !s) return s;
+  if (SNAP_NOTE_EXACT_EN[s]) return SNAP_NOTE_EXACT_EN[s];
+  for (const [re, fn] of SNAP_NOTE_RULES_EN) {
     const m = s.match(re);
     if (m) return fn(m);
   }
@@ -1803,7 +1852,7 @@ async function loadSnapshots() {
     document.getElementById('navSnaps').textContent = list.length;
     const body = document.getElementById('snapRows');
     body.innerHTML = list.length ? list.map(s => `<tr>
-      <td class="mono">${esc(fmtTime(s.created_at))}</td><td>${esc(s.note || '—')}</td>
+      <td class="mono">${esc(fmtTime(s.created_at))}</td><td>${esc(localizeSnapNote(s.note) || '—')}</td>
       <td class="num mono">${s.site_count || 0}</td><td><span class="tag tag-gray">${esc(snapSourceText(s.source))}</span></td>
       <td style="text-align:right"><button class="btn-link" data-act="restore-snap" data-snap="${esc(s.id)}">${t('回滚')}</button></td></tr>`).join('')
       : `<tr><td colspan="5" style="color:var(--text-3)">${t('暂无数据')}</td></tr>`;
@@ -1826,7 +1875,7 @@ async function restoreSnap(id) {
     title: t('回滚快照'),
     lines: [
       { label: t('时间'), value: info ? fmtTime(info.created_at) : sid },
-      { label: t('变更说明'), value: info && info.note ? info.note : '—' },
+      { label: t('变更说明'), value: info && info.note ? localizeSnapNote(info.note) : '—' },
       { label: t('站点数'), value: String(info && info.site_count ? info.site_count : 0) },
       t('确认恢复此快照？回滚前会自动备份当前配置，回滚后立即热加载生效。')
     ],
@@ -2386,6 +2435,7 @@ async function loadConfig() {
     const ed = document.getElementById('advEditor');
     let val = c.caddyfile || '';
     if (!val.trim() && c.json && Object.keys(c.json || {}).length) val = JSON.stringify(c.json, null, 2);
+    if (lang === 'en' && val.trim() === '# 暂无站点') val = '# No sites configured yet';
     ed.value = val; updateLines();
     clearDirty('advanced');
     setCheckStatus(t('尚未检查'), '');
@@ -2400,8 +2450,8 @@ async function runCheck() {
     const r = await api('/api/config/check', 'POST', { content });
     const sx = r.syntax || { errors: [], warnings: [] };
     const issues = [];
-    (sx.errors || []).forEach(x => issues.push(`<div class="issue"><b>L${x.line} · ${t('错误')}</b>${esc(x.msg)}</div>`));
-    (sx.warnings || []).forEach(x => issues.push(`<div class="issue warn"><b>L${x.line} · ${t('警告')}</b>${esc(x.msg)}</div>`));
+    (sx.errors || []).forEach(x => issues.push(`<div class="issue"><b>L${x.line} · ${t('错误')}</b> ${esc(localizeCheckMsg(x.msg))}</div>`));
+    (sx.warnings || []).forEach(x => issues.push(`<div class="issue warn"><b>L${x.line} · ${t('警告')}</b> ${esc(localizeCheckMsg(x.msg))}</div>`));
     if (r.adapt_checked && !r.adapt_ok && r.adapt_error) issues.push(`<div class="issue"><b>/adapt</b>${esc(localizeError(r.adapt_error))}</div>`);
     document.getElementById('checkIssues').innerHTML = issues.join('');
     let txt = '', cls = '';
