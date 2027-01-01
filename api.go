@@ -306,11 +306,23 @@ func cleanItems(in []string) []string {
 func normalizeSite(site *Site) {
 	site.Domain = canonicalSiteDomain(site.Domain)
 	site.LBPolicy = strings.TrimSpace(site.LBPolicy)
+	site.LBKey = strings.TrimSpace(site.LBKey)
 	site.HealthURI = strings.TrimSpace(site.HealthURI)
 	site.HealthIntv = strings.TrimSpace(site.HealthIntv)
 	site.FailDuration = strings.TrimSpace(site.FailDuration)
 	site.LBTryDuration = strings.TrimSpace(site.LBTryDuration)
 	site.StickyCookie = strings.TrimSpace(site.StickyCookie)
+	// lb_policy=cookie 只是「粘性会话」的另一种 JSON 表示；没有 Cookie 名时不能保留裸 cookie 策略，
+	// 否则关闭粘性后 Caddy 仍会用默认 Cookie 名 lb 继续粘性。
+	if site.LBPolicy == "cookie" && site.StickyCookie == "" {
+		site.LBPolicy = ""
+	}
+	if site.LBPolicy != "header" && site.LBPolicy != "query" {
+		site.LBKey = ""
+	}
+	if site.LBPolicy != "weighted_round_robin" {
+		site.LBWeights = nil
+	}
 	site.StripPrefix = strings.TrimSpace(site.StripPrefix)
 	site.RewriteTo = strings.TrimSpace(site.RewriteTo)
 	site.TryFiles = strings.TrimSpace(site.TryFiles)

@@ -208,6 +208,8 @@ const EN = {
   "配合 DNS-01 指定挑战使用的解析器（如 223.5.5.5）": "Resolvers used for DNS-01 challenges (e.g. 223.5.5.5)",
   "在站点级启用 Prometheus 指标；全局按域名拆分在设置页开启": "Enable Prometheus metrics for this site; global per-host split is in Settings",
   "掩码访客 IP（request>remote_ip ip_mask 16 32）": "Mask visitor IPs (request>remote_ip ip_mask 16 32)",
+  "外部配置": "External config",
+  "该负载均衡策略来自高级配置或外部配置，表单会原样保留。": "This load balancing policy comes from advanced/external config and is preserved by the form.",
   "按时间点轮转、保留 90 天；默认 gzip 压缩，可关闭": "Rotate at a fixed time, retain 90 days; gzip enabled by default, can be turned off",
   "健康检查端口": "Health port", "被动熔断窗口": "Fail duration", "失败次数阈值": "Max fails",
   "请求头改写": "Request headers", "响应头改写": "Response headers", "重试次数": "Retries",
@@ -915,6 +917,11 @@ function renderPolicyHelp() {
   const sel = document.getElementById('fPolicy');
   const el = document.getElementById('policyHelp');
   if (!sel || !el) return;
+  if (sel.value && !LB_INFO[sel.value]) {
+    el.innerHTML = `<div class="lb-explain-head"><span>${esc(sel.value)}</span><span class="tag">${esc(t('外部配置'))}</span><span class="mono">${esc(sel.value)}</span></div>
+      <p>${esc(t('该负载均衡策略来自高级配置或外部配置，表单会原样保留。'))}</p><p class="scene"></p><div class="lb-diagram"></div>`;
+    return;
+  }
   const key = (sel.value && LB_INFO[sel.value]) ? sel.value : '';
   const info = LB_INFO[key];
   el.innerHTML = `<div class="lb-explain-head"><span>${esc(t(info.name))}</span><span class="tag">${esc(t(info.tag))}</span><span class="mono">${esc(key || 'default')}</span></div>
@@ -923,6 +930,20 @@ function renderPolicyHelp() {
 function parseIPList(v) { return String(v || '').trim().split(/[\s,]+/).filter(Boolean); }
 const SITE_BASE_KEYS = ['domain', 'upstreams', 'lb_policy', 'https', 'compress', 'health_uri', 'health_interval',
   'ip_allow', 'ip_deny', 'tls_mode', 'tls_min_version', 'tls_cert_file', 'tls_key_file', 'hsts', 'acme_email'];
+// 为负载均衡策略下拉框同步当前值：若站点来自外部配置、使用了表单未内置的策略
+// （weighted_round_robin / header / query / cookie），临时补一个 option 以保留原值，
+// 用户仍可主动选择 default 清空策略。
+function syncPolicySelect(el, policy) {
+  if (!el) return;
+  el.querySelectorAll('option[data-temp-policy]').forEach(o => o.remove());
+  policy = policy || '';
+  if (policy && !Array.from(el.options).some(o => o.value === policy)) {
+    const o = document.createElement('option');
+    o.value = policy; o.textContent = policy; o.dataset.tempPolicy = '1';
+    el.appendChild(o);
+  }
+  el.value = policy;
+}
 function formBaseSite() {
   const ups = document.getElementById('fUpstreams').value.trim().split(/\s+/).filter(Boolean);
   return {
@@ -939,7 +960,13 @@ function formBaseSite() {
     tls_key_file: document.getElementById('fTLSKey').value.trim()
   };
 }
-function formSite() { return Object.assign({}, clone(editingExtras || {}), formBaseSite()); }
+function formSite() {
+  const base = formBaseSite();
+  const merged = Object.assign({}, clone(editingExtras || {}), base);
+  // 用户把回读得到的 cookie 策略改回 default 时，同时清除粘性 Cookie，避免仍生成 lb_policy cookie
+  if (editingSite && editingSite.lb_policy === 'cookie' && !base.lb_policy) delete merged.sticky_cookie;
+  return merged;
+}
 function openSiteForm(site) {
   const f = document.getElementById('siteForm');
   if (site) {
@@ -949,7 +976,7 @@ function openSiteForm(site) {
     document.getElementById('siteFormTitle').textContent = t('编辑') + ' · ' + site.domain;
     document.getElementById('fDomain').value = site.domain || '';
     document.getElementById('fUpstreams').value = (site.upstreams || []).join(' ');
-    document.getElementById('fPolicy').value = site.lb_policy || '';
+    syncPolicySelect(document.getElementById('fPolicy'), site.lb_policy || '');
     document.getElementById('fHealth').value = site.health_uri || '';
     document.getElementById('fHealthIntv').value = site.health_interval || '';
     setChipValues('fIPAllow', site.ip_allow || []);
@@ -975,6 +1002,7 @@ function openSiteForm(site) {
     document.getElementById('fTLSMin').value = '';
     tlsModeTouched = false;
   }
+  if (!site) syncPolicySelect(document.getElementById('fPolicy'), '');
   f.hidden = false;
   syncTLSFields();
   renderPolicyHelp();
@@ -1411,7 +1439,7 @@ function loadBasicTier() {
   advBasicObj = clone(s);
   document.getElementById('abDomain').value = s.domain || '';
   document.getElementById('abUpstreams').value = (s.upstreams || []).join(' ');
-  document.getElementById('abPolicy').value = s.lb_policy || '';
+  syncPolicySelect(document.getElementById('abPolicy'), s.lb_policy || '');
   document.getElementById('abHealth').value = s.health_uri || '';
   document.getElementById('abHealthIntv').value = s.health_interval || '';
   setChipValues('abIPAllow', s.ip_allow || []);
@@ -1444,6 +1472,8 @@ function basicTierObject() {
   o.acme_email = document.getElementById('abACMEEmail').value.trim();
   o.tls_cert_file = document.getElementById('abTLSCert').value.trim();
   o.tls_key_file = document.getElementById('abTLSKey').value.trim();
+  // 原站点使用回读得到的 cookie 策略且用户在表单选择了 default 时，同步移除粘性 Cookie
+  if (advBasicObj && advBasicObj.lb_policy === 'cookie' && !o.lb_policy) delete o.sticky_cookie;
   return o;
 }
 let basicTimer = null;
@@ -1579,14 +1609,17 @@ function renderOptionTier() {
     const on = el.checked;
     // 站点模式互斥：重定向 / 静态托管 / 反向代理三选一，开启时清掉冲突字段，
     // 关闭时尽量还原开启前的值；清除的内容保存在 advCleared 中避免无法恢复。
-    const clearKeys = item.id === 'redir' ? ['static_root', 'upstreams']
-      : item.id === 'static' ? ['redir_to', 'redir_code', 'upstreams'] : [];
+    const clearKeys = item.id === 'redir' ? ['static_root', 'upstreams', 'lb_weights']
+      : item.id === 'static' ? ['redir_to', 'redir_code', 'upstreams', 'lb_weights'] : [];
     if (on && clearKeys.length) {
       advCleared[item.id] = {};
       clearKeys.forEach(k => {
         advCleared[item.id][k] = clone(advOptObj[k]);
-        advOptObj[k] = k === 'upstreams' ? [] : (k === 'redir_code' ? 0 : '');
+        advOptObj[k] = (k === 'upstreams' || k === 'lb_weights') ? [] : (k === 'redir_code' ? 0 : '');
       });
+    } else if (!on && item.id === 'sticky' && advOptObj.lb_policy === 'cookie') {
+      // 关闭粘性会话时同步清掉回读得到的 lb_policy=cookie，避免生成不带名字的 lb_policy cookie
+      advOptObj.lb_policy = '';
     }
     item.fields.forEach(f => {
       if (on) {

@@ -158,7 +158,6 @@
                     <option value="least_conn" data-i18n="least_conn · 最少连接">least_conn · 最少连接</option>
                     <option value="ip_hash" data-i18n="ip_hash · 按客户端 IP 固定">ip_hash · 按客户端 IP 固定</option>
                     <option value="first" data-i18n="first · 主备故障转移">first · 主备故障转移</option>
-                    <option value="weighted_round_robin" data-i18n="weighted_round_robin · 加权轮询">weighted_round_robin · 加权轮询</option>
                   </select><div class="lb-explain" id="policyHelp"></div></div>
                   <div class="grid-2 tight">
                     <div class="field"><label for="fHealth" data-i18n="健康检查路径（可选）">健康检查路径（可选）</label><input class="input mono" id="fHealth" placeholder="/healthz"></div>
@@ -346,7 +345,7 @@
                 <div>
                   <div class="field"><label data-i18n="域名">域名</label><input class="input mono" id="abDomain"></div>
                   <div class="field"><label data-i18n="上游地址（多个用空格分隔）">上游地址（多个用空格分隔）</label><input class="input mono" id="abUpstreams"></div>
-                  <div class="field"><label data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="abPolicy"><option value="">default</option><option value="round_robin">round_robin</option><option value="least_conn">least_conn</option><option value="ip_hash">ip_hash</option><option value="first">first</option><option value="weighted_round_robin">weighted_round_robin</option></select></div>
+                  <div class="field"><label data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="abPolicy"><option value="">default</option><option value="round_robin">round_robin</option><option value="least_conn">least_conn</option><option value="ip_hash">ip_hash</option><option value="first">first</option></select></div>
                   <div class="grid-2 tight">
                     <div class="field"><label data-i18n="健康检查路径（可选）">健康检查路径（可选）</label><input class="input mono" id="abHealth" placeholder="/healthz"></div>
                     <div class="field"><label data-i18n="健康检查间隔">健康检查间隔</label><input class="input mono" id="abHealthIntv" placeholder="10s"></div>

@@ -26,6 +26,7 @@ var (
 	reDomain   = regexp.MustCompile(`^(\*\.)?[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$`)
 	reUpstream = regexp.MustCompile(`^[a-zA-Z0-9._:\[\]-]+$`)
 	rePolicy   = regexp.MustCompile(`^(round_robin|weighted_round_robin|least_conn|random|random_choose|first|ip_hash|client_ip_hash|uri_hash|query|header|cookie)$`)
+	reLBKey    = regexp.MustCompile(`^[A-Za-z0-9._\-]{1,64}$`)
 )
 
 // canonicalSiteDomain 规范化站点地址：裸 IPv6 地址补上方括号，其余原样返回。
@@ -105,6 +106,8 @@ type Site struct {
 	Domain     string   `json:"domain"`
 	Upstreams  []string `json:"upstreams"`
 	LBPolicy   string   `json:"lb_policy,omitempty"`
+	LBKey      string   `json:"lb_key,omitempty"`     // header / query 策略的字段名或查询参数名
+	LBWeights  []int    `json:"lb_weights,omitempty"` // weighted_round_robin 每个上游的权重
 	HTTPS      bool     `json:"https"`
 	HealthURI  string   `json:"health_uri,omitempty"`
 	HealthIntv string   `json:"health_interval,omitempty"`
@@ -731,8 +734,11 @@ type caddyHandler struct {
 		Retries         int           `json:"retries"`
 		TryDuration     caddyDuration `json:"try_duration"`
 		SelectionPolicy *struct {
-			Policy string `json:"policy"`
-			Name   string `json:"name"`
+			Policy  string `json:"policy"`
+			Name    string `json:"name"`
+			Field   string `json:"field"`
+			Key     string `json:"key"`
+			Weights []int  `json:"weights"`
 		} `json:"selection_policy"`
 	} `json:"load_balancing"`
 	HealthChecks *struct {
@@ -889,8 +895,20 @@ func siteFromProxy(d string, h caddyHandler, listen []string, flags routeFlags, 
 		s.LBTryDuration = string(h.LoadBalancing.TryDuration)
 		if sp := h.LoadBalancing.SelectionPolicy; sp != nil {
 			s.LBPolicy = sp.Policy
-			if sp.Policy == "cookie" && sp.Name != "" {
-				s.StickyCookie = sp.Name
+			switch sp.Policy {
+			case "cookie":
+				if sp.Name != "" {
+					s.StickyCookie = sp.Name
+				} else {
+					s.StickyCookie = "lb" // Caddy 默认 Cookie 名
+				}
+			case "header", "query":
+				s.LBKey = sp.Field
+				if s.LBKey == "" {
+					s.LBKey = sp.Key
+				}
+			case "weighted_round_robin":
+				s.LBWeights = append([]int(nil), sp.Weights...)
 			}
 		}
 	}

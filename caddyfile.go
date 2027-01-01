@@ -91,6 +91,24 @@ func ValidateSite(s Site) error {
 	if s.LBPolicy != "" && !rePolicy.MatchString(s.LBPolicy) {
 		return fmt.Errorf("不支持的负载均衡策略：%q", s.LBPolicy)
 	}
+	if s.LBPolicy == "header" || s.LBPolicy == "query" {
+		if s.LBKey == "" || !reLBKey.MatchString(s.LBKey) {
+			return fmt.Errorf("%s 负载均衡策略需要填写合法的请求头/查询参数名", s.LBPolicy)
+		}
+	}
+	if len(s.LBWeights) > 0 {
+		if s.LBPolicy != "weighted_round_robin" {
+			return fmt.Errorf("上游权重仅适用于 weighted_round_robin 策略")
+		}
+		if len(s.LBWeights) != len(s.Upstreams) {
+			return fmt.Errorf("加权轮询权重数量需与上游数量一致")
+		}
+		for _, w := range s.LBWeights {
+			if w < 0 {
+				return fmt.Errorf("加权轮询权重需为非负整数")
+			}
+		}
+	}
 	if s.HealthURI != "" && (!strings.HasPrefix(s.HealthURI, "/") || strings.ContainsAny(s.HealthURI, " \t\r\n\"{}")) {
 		return fmt.Errorf("健康检查路径不合法")
 	}
@@ -342,8 +360,28 @@ func writeReverseProxy(b *strings.Builder, s Site, ind string) {
 	fmt.Fprintf(b, "%sreverse_proxy %s {\n", ind, strings.Join(s.Upstreams, " "))
 	if s.StickyCookie != "" {
 		fmt.Fprintf(b, "%slb_policy cookie %s\n", sub, s.StickyCookie)
-	} else if s.LBPolicy != "" {
-		fmt.Fprintf(b, "%slb_policy %s\n", sub, s.LBPolicy)
+	} else if s.LBPolicy != "" && s.LBPolicy != "cookie" {
+		switch s.LBPolicy {
+		case "weighted_round_robin":
+			weights := s.LBWeights
+			if len(weights) != len(s.Upstreams) {
+				weights = make([]int, len(s.Upstreams))
+				for i := range weights {
+					weights[i] = 1
+				}
+			}
+			args := make([]string, len(weights))
+			for i, w := range weights {
+				args[i] = fmt.Sprint(w)
+			}
+			fmt.Fprintf(b, "%slb_policy weighted_round_robin %s\n", sub, strings.Join(args, " "))
+		case "header", "query":
+			if s.LBKey != "" {
+				fmt.Fprintf(b, "%slb_policy %s %s\n", sub, s.LBPolicy, s.LBKey)
+			}
+		default:
+			fmt.Fprintf(b, "%slb_policy %s\n", sub, s.LBPolicy)
+		}
 	}
 	if s.HealthURI != "" {
 		fmt.Fprintf(b, "%shealth_uri %s\n", sub, s.HealthURI)
