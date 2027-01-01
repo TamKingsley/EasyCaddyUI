@@ -585,6 +585,257 @@ func mergeAdvanced(dst *Site, src Site) {
 	}
 }
 
+// parsedSourceSite 保存从高级源码单个站点块中解析出的字段（限定在该站点块内，
+// 避免多站点时 A 站删除的指令被 B 站同名指令误保留，也能跟上用户对指令值的修改）。
+type parsedSourceSite struct {
+	StripPrefix     string
+	RewriteTo       string
+	TryFiles        string
+	Header          []string
+	ForwardAuthURL  string
+	ForwardAuthURI  string
+	ACMEEmail       string
+	ACMEDNS         string
+	TLSResolvers    string
+	TLSMode         string
+	TLSCertFile     string
+	TLSKeyFile      string
+	TLSMinVersion   string
+	HSTS            bool
+	Metrics         bool
+	LogIPMask       bool
+	LogRollAt       string
+	LogKeepFor      string
+	LogUncompressed bool
+}
+
+func trimCaddyToken(s string) string {
+	return strings.Trim(strings.TrimSpace(s), `"`)
+}
+
+// parseSourceSiteBlocks 按顶层花括号切分 Caddyfile，返回 域名 -> 站点块解析结果。
+func parseSourceSiteBlocks(src string) map[string]parsedSourceSite {
+	out := map[string]parsedSourceSite{}
+	lines := strings.Split(src, "\n")
+	depth := 0
+	key := ""
+	var blockLines []string
+	for _, raw := range lines {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if depth == 0 {
+			if !strings.Contains(line, "{") {
+				continue
+			}
+			i := strings.IndexByte(line, '{')
+			header := strings.TrimSpace(line[:i])
+			rest := strings.TrimSpace(line[i+1:])
+			depth = 1
+			key = ""
+			blockLines = nil
+			if header != "" {
+				h := header
+				h = strings.TrimPrefix(h, "http://")
+				h = strings.TrimPrefix(h, "https://")
+				key = strings.ToLower(trimCaddyToken(h))
+			}
+			if rest != "" {
+				blockLines = append(blockLines, rest)
+			}
+			continue
+		}
+		blockLines = append(blockLines, line)
+		depth += strings.Count(line, "{") - strings.Count(line, "}")
+		if depth <= 0 {
+			// blockLines 最后一行可能是 "}"，解析时会自动忽略/弹栈
+			if key != "" {
+				out[key] = parseSourceSiteBlock(blockLines)
+			}
+			key = ""
+			blockLines = nil
+			depth = 0
+		}
+	}
+	return out
+}
+
+func parseSourceSiteBlock(lines []string) parsedSourceSite {
+	var b parsedSourceSite
+	stack := []string{}
+	for _, line := range lines {
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if strings.HasPrefix(t, "}") {
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+			continue
+		}
+		ctx := ""
+		if len(stack) > 0 {
+			ctx = stack[len(stack)-1]
+		}
+		switch ctx {
+		case "forward_auth":
+			if strings.HasPrefix(t, "uri ") {
+				b.ForwardAuthURI = trimCaddyToken(strings.TrimPrefix(t, "uri "))
+			}
+		case "log":
+			switch {
+			case strings.Contains(t, "ip_mask"):
+				b.LogIPMask = true
+			case strings.HasPrefix(t, "roll_at "):
+				b.LogRollAt = strings.TrimSpace(strings.TrimPrefix(t, "roll_at "))
+			case strings.HasPrefix(t, "roll_keep_for "):
+				b.LogKeepFor = strings.TrimSpace(strings.TrimPrefix(t, "roll_keep_for "))
+			case strings.HasPrefix(t, "roll_uncompressed"):
+				b.LogUncompressed = true
+			}
+		case "tls":
+			switch {
+			case strings.HasPrefix(t, "protocols "):
+				p := strings.Fields(strings.TrimPrefix(t, "protocols "))
+				if containsToken(p, "tls1.2") {
+					b.TLSMinVersion = "1.2"
+				} else if containsToken(p, "tls1.3") {
+					b.TLSMinVersion = "1.3"
+				}
+			case strings.HasPrefix(t, "dns "):
+				f := strings.Fields(strings.TrimPrefix(t, "dns "))
+				if len(f) > 0 {
+					b.ACMEDNS = trimCaddyToken(f[0])
+				}
+			case strings.HasPrefix(t, "resolvers "):
+				b.TLSResolvers = strings.TrimSpace(strings.TrimPrefix(t, "resolvers "))
+			}
+		default:
+			switch {
+			case strings.HasPrefix(t, "handle_path "):
+				f := strings.Fields(strings.TrimPrefix(t, "handle_path "))
+				if len(f) > 0 {
+					p := trimCaddyToken(f[0])
+					p = strings.TrimSuffix(p, "/*")
+					b.StripPrefix = p
+				}
+			case strings.HasPrefix(t, "rewrite "):
+				f := strings.Fields(strings.TrimPrefix(t, "rewrite "))
+				if len(f) >= 2 {
+					b.RewriteTo = trimCaddyToken(f[len(f)-1])
+				}
+			case strings.HasPrefix(t, "try_files "):
+				f := strings.Fields(strings.TrimPrefix(t, "try_files "))
+				if len(f) >= 3 {
+					b.TryFiles = strings.Join(f[2:], " ")
+				}
+			case strings.HasPrefix(t, "header "):
+				rest := strings.TrimSpace(strings.TrimPrefix(t, "header "))
+				if strings.HasPrefix(strings.ToLower(rest), "strict-transport-security") {
+					b.HSTS = true
+				} else if rest != "" {
+					b.Header = append(b.Header, rest)
+				}
+			case strings.HasPrefix(t, "forward_auth "):
+				f := strings.Fields(strings.TrimPrefix(t, "forward_auth "))
+				if len(f) >= 1 {
+					b.ForwardAuthURL = trimCaddyToken(f[0])
+				}
+			case t == "metrics" || strings.HasPrefix(t, "metrics "):
+				b.Metrics = true
+			case t == "tls" || strings.HasPrefix(t, "tls ") || strings.HasPrefix(t, "tls{"):
+				rest := strings.TrimSpace(strings.TrimPrefix(t, "tls"))
+				rest = strings.TrimSpace(strings.TrimSuffix(rest, "{"))
+				f := strings.Fields(rest)
+				if len(f) >= 1 {
+					first := trimCaddyToken(f[0])
+					switch {
+					case first == "internal":
+						b.TLSMode = "internal"
+					case strings.Contains(first, "@"):
+						b.ACMEEmail = first
+					case len(f) >= 2:
+						b.TLSMode = "custom"
+						b.TLSCertFile = first
+						b.TLSKeyFile = trimCaddyToken(f[1])
+					}
+				}
+			}
+		}
+		// 进入子块时压栈：只对需要读取内部指令的上下文继续跟踪，
+		// 其它嵌套块（handle_path / reverse_proxy / basic_auth 等）压入 ignore 防止内部行被误当作站点级指令。
+		if strings.HasSuffix(t, "{") {
+			push := "ignore"
+			switch ctx {
+			case "forward_auth", "log", "tls":
+				push = ctx
+			default:
+				switch {
+				case t == "log" || strings.HasPrefix(t, "log {"):
+					push = "log"
+				case strings.HasPrefix(t, "tls ") || t == "tls{":
+					push = "tls"
+				case strings.HasPrefix(t, "forward_auth "):
+					push = "forward_auth"
+				}
+			}
+			stack = append(stack, push)
+		}
+	}
+	return b
+}
+
+func containsToken(list []string, want string) bool {
+	for _, v := range list {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+// MergeSitesWithSource 用于高级源码保存：从源码对应站点块解析未由 JSON 还原的字段，
+// 源码里已删除或已修改的指令以源码为准，绝不再从旧镜像复活或覆盖。
+func MergeSitesWithSource(live, mirror []Site, src string) []Site {
+	if live == nil {
+		live = []Site{}
+	}
+	blocks := parseSourceSiteBlocks(src)
+	for i := range live {
+		b, ok := blocks[strings.ToLower(live[i].Domain)]
+		if !ok {
+			continue
+		}
+		s := &live[i]
+		s.StripPrefix = b.StripPrefix
+		s.RewriteTo = b.RewriteTo
+		s.TryFiles = b.TryFiles
+		s.Header = append([]string(nil), b.Header...)
+		s.ForwardAuthURL = b.ForwardAuthURL
+		s.ForwardAuthURI = b.ForwardAuthURI
+		s.ACMEEmail = b.ACMEEmail
+		s.ACMEDNS = b.ACMEDNS
+		s.TLSResolvers = b.TLSResolvers
+		s.TLSMode = b.TLSMode
+		s.TLSCertFile = b.TLSCertFile
+		s.TLSKeyFile = b.TLSKeyFile
+		s.TLSMinVersion = b.TLSMinVersion
+		s.HSTS = b.HSTS
+		if b.HSTS {
+			s.HeaderDown = stripHeaderNamed(s.HeaderDown, "Strict-Transport-Security")
+		}
+		s.Metrics = s.Metrics || b.Metrics
+		s.LogIPMask = b.LogIPMask
+		s.LogRollAt = b.LogRollAt
+		s.LogKeepFor = b.LogKeepFor
+		s.LogUncompressed = b.LogUncompressed
+	}
+	_ = mirror
+	return live
+}
+
 // stripHeaderNamed 从 "名称 值" 形式的行为表里移除指定响应头。
 func stripHeaderNamed(lines []string, name string) []string {
 	if len(lines) == 0 {

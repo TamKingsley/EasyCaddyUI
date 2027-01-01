@@ -208,6 +208,15 @@ func isCommentOnlyCaddyfile(src string) bool {
 	return true
 }
 
+// snapshotSites 取当前站点模型，随配置快照一起保存，供回滚时恢复。
+func (s *Server) snapshotSites(raw json.RawMessage) []Site {
+	mirror := s.readMirrorSites()
+	if sites, err := SitesFromConfig(raw); err == nil && len(sites) > 0 {
+		return MergeSitesWithMirror(sites, mirror)
+	}
+	return mirror
+}
+
 // applyCaddyfile 是唯一的写入通道：快照 → /adapt 预检 → /load 热加载。
 func (s *Server) applyCaddyfile(src, snapNote, source, format string) error {
 	if !s.app.caddy.admin.Reachable() {
@@ -216,11 +225,7 @@ func (s *Server) applyCaddyfile(src, snapNote, source, format string) error {
 	trimmed := strings.TrimSpace(src)
 	if s.app.store.GetSettings().AutoSnapshot {
 		if raw, err := s.app.caddy.admin.Config(); err == nil {
-			count := len(s.readMirrorSites())
-			if sites, e := SitesFromConfig(raw); e == nil && len(sites) > 0 {
-				count = len(sites)
-			}
-			_, _ = s.app.store.SaveSnapshot(raw, snapNote, source, count)
+			_, _ = s.app.store.SaveSnapshotWithSites(raw, snapNote, source, s.snapshotSites(raw))
 		}
 	}
 	var target json.RawMessage
@@ -242,13 +247,24 @@ func (s *Server) applyCaddyfile(src, snapNote, source, format string) error {
 	if err := s.app.caddy.admin.Load(target); err != nil {
 		return fmt.Errorf("加载失败（原配置已保留）：%w", err)
 	}
-	if !isJSON {
+	if isJSON {
+		// JSON 配置没有对应的 Caddyfile 源码，清空旧缓存避免高级编辑器展示过期内容
+		_ = s.app.store.WriteCaddyfile("")
+	} else {
 		_ = s.app.store.WriteCaddyfile(src)
 	}
-	// 同步本地站点镜像：实时配置为准，保留无法由 JSON 还原的高级字段
+	// 同步本地站点镜像：
+	// - 表单 / 设置入口由面板生成配置，可合并旧镜像补齐无法从 JSON 还原的字段；
+	// - 高级源码入口以用户输入为权威来源，不能把旧镜像里已删除的高级字段补回来。
 	if live, err := SitesFromConfig(target); err == nil {
-		merged := MergeSitesWithMirror(live, s.readMirrorSites())
-		s.writeMirrorSites(merged)
+		mirror := live
+		if source == "form" || source == "settings" {
+			mirror = MergeSitesWithMirror(live, s.readMirrorSites())
+		} else if !isJSON {
+			// 高级源码入口：仅保留源码中仍然存在的未解析字段，已删除的配置不能被旧镜像复活。
+			mirror = MergeSitesWithSource(live, s.readMirrorSites(), src)
+		}
+		s.writeMirrorSites(mirror)
 	}
 	s.app.store.AppendAudit("INFO", "config applied", map[string]string{"via": "/adapt + /load", "source": source})
 	return nil
@@ -627,7 +643,7 @@ func (s *Server) handleCreateSnapshot(w http.ResponseWriter, r *http.Request) {
 		note = note[:120]
 	}
 	sites, _ := s.currentSites()
-	snap, err := s.app.store.SaveSnapshot(raw, note, "manual", len(sites))
+	snap, err := s.app.store.SaveSnapshotWithSites(raw, note, "manual", sites)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -647,20 +663,23 @@ func (s *Server) handleRestoreSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw, err := s.app.caddy.admin.Config(); err == nil {
-		count := len(s.readMirrorSites())
-		if sites, e := SitesFromConfig(raw); e == nil {
-			count = len(sites)
-		}
-		_, _ = s.app.store.SaveSnapshot(raw, "回滚前自动快照", "restore", count)
+		_, _ = s.app.store.SaveSnapshotWithSites(raw, "回滚前自动快照", "restore", s.snapshotSites(raw))
 	}
 	if err := s.app.caddy.admin.Load(snap.Config); err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	if live, err := SitesFromConfig(snap.Config); err == nil {
-		merged := MergeSitesWithMirror(live, s.readMirrorSites())
-		s.writeMirrorSites(merged)
+	// 只用快照自身携带的站点模型恢复镜像；旧格式快照降级为从配置反解析，
+	// 绝不混入回滚前的当前镜像（否则会把快照之后新增的字段复活）。
+	restored := append([]Site(nil), snap.Sites...)
+	if len(restored) == 0 {
+		if live, err := SitesFromConfig(snap.Config); err == nil {
+			restored = live
+		}
 	}
+	s.writeMirrorSites(restored)
+	// 快照只有 JSON 配置，清空过期的 Caddyfile 缓存，避免高级编辑器显示回滚前内容。
+	_ = s.app.store.WriteCaddyfile("")
 	s.app.store.AppendAudit("INFO", "snapshot restored", map[string]string{"id": snap.ID})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

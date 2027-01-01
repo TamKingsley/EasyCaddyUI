@@ -621,8 +621,98 @@ func compactDuration(d time.Duration) string {
 	return b.String()
 }
 
+// caddyIPRanges 兼容 Caddy JSON 中 remote_ip 的两种形态：
+// 数组 ["1.2.3.4"] 与对象 {"ranges":["1.2.3.4"]}（新版 adapt 输出对象）。
+type caddyIPRanges []string
+
+func (r *caddyIPRanges) UnmarshalJSON(data []byte) error {
+	t := strings.TrimSpace(string(data))
+	if t == "" || t == "null" {
+		*r = nil
+		return nil
+	}
+	if strings.HasPrefix(t, "[") {
+		var list []string
+		if err := json.Unmarshal(data, &list); err != nil {
+			return err
+		}
+		*r = list
+		return nil
+	}
+	var obj struct {
+		Ranges []string `json:"ranges"`
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return err
+	}
+	*r = obj.Ranges
+	return nil
+}
+
 type caddyMatch struct {
-	Host []string `json:"host"`
+	Host     []string      `json:"host"`
+	RemoteIP caddyIPRanges `json:"remote_ip"`
+	Not      []caddyMatch  `json:"not"`
+}
+
+type caddyBasicAuthAccount struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// caddyBasicAuthProvider 兼容 Caddy 输出的两种 accounts 形态：
+// 新版 adapt 输出数组 [{"username":"admin","password":"..."}]，
+// 旧版/运行时 JSON 输出映射 {"admin":{"password":"..."}}。
+type caddyBasicAuthProvider struct {
+	Accounts map[string]caddyBasicAuthAccount
+}
+
+func (p *caddyBasicAuthProvider) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Accounts json.RawMessage `json:"accounts"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	p.Accounts = map[string]caddyBasicAuthAccount{}
+	acc := strings.TrimSpace(string(raw.Accounts))
+	if acc == "" || acc == "null" {
+		return nil
+	}
+	if strings.HasPrefix(acc, "[") {
+		var list []caddyBasicAuthAccount
+		if err := json.Unmarshal(raw.Accounts, &list); err != nil {
+			return err
+		}
+		for _, a := range list {
+			if a.Username != "" {
+				p.Accounts[a.Username] = a
+			}
+		}
+		return nil
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw.Accounts, &m); err != nil {
+		return err
+	}
+	for u, rawAcc := range m {
+		t := strings.TrimSpace(string(rawAcc))
+		if t == "" || t == "null" {
+			continue
+		}
+		var a caddyBasicAuthAccount
+		if strings.HasPrefix(t, "\"") {
+			// 旧格式："admin": "$2a$14$..."（值直接是密码哈希字符串）
+			_ = json.Unmarshal(rawAcc, &a.Password)
+		} else if err := json.Unmarshal(rawAcc, &a); err != nil {
+			continue
+		}
+		if a.Username == "" {
+			a.Username = u
+		}
+		p.Accounts[u] = a
+	}
+	return nil
 }
 
 type caddyHeaderOps struct {
@@ -660,10 +750,11 @@ type caddyHandler struct {
 			MaxFails     int           `json:"max_fails"`
 		} `json:"passive"`
 	} `json:"health_checks"`
-	Headers        json.RawMessage `json:"headers"`
-	StatusCode     int             `json:"status_code"`
-	TrustedProxies []string        `json:"trusted_proxies"`
-	Root           string          `json:"root"`
+	Headers        json.RawMessage                   `json:"headers"`
+	StatusCode     int                               `json:"status_code"`
+	TrustedProxies []string                          `json:"trusted_proxies"`
+	Root           string                            `json:"root"`
+	Providers      map[string]caddyBasicAuthProvider `json:"providers"`
 	// subroute handler 内嵌 routes
 	Routes []caddyRouteConfig `json:"routes"`
 }
@@ -860,8 +951,13 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 	}
 	out := []Site{}
 	seen := map[string]bool{}
-	var walk func(routes []caddyRouteConfig, domain string, listen []string, flags routeFlags, skip map[string]bool)
-	walk = func(routes []caddyRouteConfig, domain string, listen []string, flags routeFlags, skip map[string]bool) {
+	type basicAuthInfo struct{ user, hash string }
+	aclAllow := map[string][]string{}
+	aclDeny := map[string][]string{}
+	basicAuth := map[string]basicAuthInfo{}
+	siteMetrics := map[string]bool{}
+	var walk func(routes []caddyRouteConfig, domain string, listen []string, flags routeFlags, skip map[string]bool, inheritedMatch []caddyMatch)
+	walk = func(routes []caddyRouteConfig, domain string, listen []string, flags routeFlags, skip map[string]bool, inheritedMatch []caddyMatch) {
 		for _, route := range routes {
 			// 每层路由都按自身子树重新计算标志，再继承上层（站点级）标志：
 			// 纯 JSON 顶层路由与嵌套 subroute（如 handle_path）都能正确回读 compress / root，
@@ -874,9 +970,16 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 					break
 				}
 			}
+			// Caddy 会把 `handle @acl_deny { respond ... 403 }` 编译成
+			// 外层 route.Match（remote_ip / not remote_ip）+ 内层 subroute 里的 static_response，
+			// 因此需要把路由匹配条件向下传递，内层才能识别出 ACL 规则。
+			effectiveMatch := inheritedMatch
+			if hasIPMatch(route.Match) {
+				effectiveMatch = route.Match
+			}
 			addr := siteAddressWithPort(d, listen)
-			// 同一站点可能同时出现多个处理器（如重定向 + 反向代理、静态 + 代理），
-			// 按 域名+协议 去重，每个站点只保留第一条记录；HTTP/HTTPS 同域名站点互不覆盖。
+			// 同域名可能同时存在 HTTP(:80) 与 HTTPS(:443) 两个站点；
+			// 去重键必须带上协议，否则只按域名会把另一协议的站点丢掉。
 			seenKey := func(addr string) string {
 				host := addr
 				if h, _, _, ok := splitSiteDomain(addr); ok && h != "" {
@@ -912,6 +1015,29 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 					}
 					out = append(out, s)
 				case "static_response":
+					// ACL 规则：handle @acl_deny { respond "Forbidden" 403 }
+					if h.StatusCode == 403 && d != "" {
+						var allow, deny []string
+						matched := false
+						for _, m := range effectiveMatch {
+							if len(m.RemoteIP) > 0 {
+								deny = append(deny, m.RemoteIP...)
+								matched = true
+							}
+							for _, n := range m.Not {
+								if len(n.RemoteIP) > 0 {
+									allow = append(allow, n.RemoteIP...)
+									matched = true
+								}
+							}
+						}
+						if matched {
+							key := seenKey(addr)
+							aclAllow[key] = append(aclAllow[key], allow...)
+							aclDeny[key] = append(aclDeny[key], deny...)
+							continue
+						}
+					}
 					// 整站重定向站点：redir * https://new.example.com{uri} 308
 					if d == "" || h.StatusCode < 300 || h.StatusCode >= 400 || len(h.Headers) == 0 {
 						continue
@@ -939,13 +1065,34 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 						s.HTTPS = false
 					}
 					out = append(out, s)
+				case "authentication":
+					// basic_auth 生成的认证处理器：回读用户名与 bcrypt 哈希
+					if d == "" {
+						continue
+					}
+					provider, ok := h.Providers["http_basic"]
+					if !ok || len(provider.Accounts) == 0 {
+						continue
+					}
+					users := make([]string, 0, len(provider.Accounts))
+					for u := range provider.Accounts {
+						users = append(users, u)
+					}
+					sort.Strings(users)
+					if acc := provider.Accounts[users[0]]; acc.Password != "" {
+						basicAuth[seenKey(addr)] = basicAuthInfo{user: users[0], hash: acc.Password}
+					}
+				case "metrics":
+					if d != "" {
+						siteMetrics[seenKey(addr)] = true
+					}
 				case "subroute":
-					walk(h.Routes, d, listen, local, skip)
+					walk(h.Routes, d, listen, local, skip, effectiveMatch)
 				}
 			}
 			// 兼容直接写在 route 下的 routes。
 			if len(route.Routes) > 0 {
-				walk(route.Routes, d, listen, local, skip)
+				walk(route.Routes, d, listen, local, skip, effectiveMatch)
 			}
 		}
 	}
@@ -954,9 +1101,55 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 		for _, h := range srv.AutomaticHTTPS.Skip {
 			skip[strings.ToLower(strings.TrimSpace(h))] = true
 		}
-		walk(srv.Routes, "", srv.Listen, routeFlags{}, skip)
+		walk(srv.Routes, "", srv.Listen, routeFlags{}, skip, nil)
+	}
+	for i := range out {
+		key := strings.ToLower(out[i].Domain) + "|" + strconv.FormatBool(out[i].HTTPS)
+		if allow := dedupeStrings(aclAllow[key]); len(allow) > 0 {
+			out[i].IPAllow = allow
+		}
+		if deny := dedupeStrings(aclDeny[key]); len(deny) > 0 {
+			out[i].IPDeny = deny
+		}
+		if ba, ok := basicAuth[key]; ok {
+			out[i].BasicAuthUser = ba.user
+			out[i].BasicAuthHash = ba.hash
+		}
+		if siteMetrics[key] {
+			out[i].Metrics = true
+		}
 	}
 	return out, nil
+}
+
+func hasIPMatch(matches []caddyMatch) bool {
+	for _, m := range matches {
+		if len(m.RemoteIP) > 0 {
+			return true
+		}
+		for _, n := range m.Not {
+			if len(n.RemoteIP) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func dedupeStrings(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
 }
 
 // mergeRouteFlags 把子树标志合并到父级标志上：布尔取或，root 以子级优先、父级兜底。

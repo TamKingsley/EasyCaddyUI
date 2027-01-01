@@ -41,7 +41,8 @@ type Session struct {
 	Expiry time.Time
 }
 
-// Snapshot 保存写配置前的完整 Caddy 原生 JSON。
+// Snapshot 保存写配置前的完整 Caddy 原生 JSON，并附带当时的站点镜像，
+// 便于回滚后恢复无法从 JSON 反解析的高级字段，同时不混入回滚后的当前镜像。
 type Snapshot struct {
 	ID        string          `json:"id"`
 	CreatedAt string          `json:"created_at"`
@@ -49,6 +50,7 @@ type Snapshot struct {
 	Source    string          `json:"source,omitempty"`
 	SiteCount int             `json:"site_count,omitempty"`
 	Config    json.RawMessage `json:"config"`
+	Sites     []Site          `json:"sites,omitempty"`
 }
 
 // AuditEntry 是面板的结构化审计日志（NDJSON）。
@@ -226,6 +228,15 @@ func (s *Store) DeleteSession(token string) {
 }
 
 func (s *Store) SaveSnapshot(cfg json.RawMessage, note, source string, siteCount int) (*Snapshot, error) {
+	return s.saveSnapshot(cfg, note, source, siteCount, nil)
+}
+
+// SaveSnapshotWithSites 在保存 JSON 配置快照的同时记录当时的站点模型镜像。
+func (s *Store) SaveSnapshotWithSites(cfg json.RawMessage, note, source string, sites []Site) (*Snapshot, error) {
+	return s.saveSnapshot(cfg, note, source, len(sites), sites)
+}
+
+func (s *Store) saveSnapshot(cfg json.RawMessage, note, source string, siteCount int, sites []Site) (*Snapshot, error) {
 	snap := &Snapshot{
 		ID:        time.Now().UTC().Format("20060102-150405.000000000"),
 		CreatedAt: time.Now().Format(time.RFC3339),
@@ -233,6 +244,7 @@ func (s *Store) SaveSnapshot(cfg json.RawMessage, note, source string, siteCount
 		Source:    source,
 		SiteCount: siteCount,
 		Config:    cfg,
+		Sites:     append([]Site(nil), sites...),
 	}
 	b, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
