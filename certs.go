@@ -205,11 +205,21 @@ func ScanCerts(cfg *Config, settings Settings, now time.Time) CertsResult {
 	return res
 }
 
-// certMatchesDomain 支持精确域名与泛域名匹配（*.example.com）。
+// hostWithoutPort 去掉站点地址里的可选端口（如 example.com:8443 → example.com），
+// 便于证书域名匹配与导出文件名生成。
+func hostWithoutPort(domain string) string {
+	d := strings.TrimSpace(domain)
+	if host, _, _, ok := splitSiteDomain(d); ok && host != "" {
+		return host
+	}
+	return d
+}
+
+// certMatchesDomain 支持精确域名与泛域名匹配（*.example.com），自动忽略站点端口。
 func certMatchesDomain(cert CertInfo, domain string) bool {
-	domain = strings.ToLower(domain)
+	domain = strings.ToLower(hostWithoutPort(domain))
 	for _, dn := range cert.Domains {
-		d := strings.ToLower(dn)
+		d := strings.ToLower(hostWithoutPort(dn))
 		if d == domain {
 			return true
 		}
@@ -223,13 +233,27 @@ func certMatchesDomain(cert CertInfo, domain string) bool {
 	return false
 }
 
+// safeCertFileName 生成跨平台合法的证书导出文件名（Windows 禁止 : * ? " < > | 等字符）。
+func safeCertFileName(domain string) string {
+	name := hostWithoutPort(domain)
+	repl := strings.NewReplacer(
+		":", "_", "*", "_", "[", "", "]", "",
+		"/", "_", "\\", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_",
+	)
+	name = strings.Trim(repl.Replace(name), "._")
+	if name == "" {
+		name = "certificate"
+	}
+	return name
+}
+
 // ExportCertPEM 返回匹配域名的证书 PEM（仅公钥证书链，不导出私钥）。
 func ExportCertPEM(cfg *Config, settings Settings, domain string, now time.Time) ([]byte, error) {
 	res := ScanCerts(cfg, settings, now)
 	var out []byte
 	added := map[string]bool{}
 	for _, c := range res.Items {
-		if certMatchesDomain(c, domain) && !added[c.certFile] {
+		if certMatchesDomain(c, hostWithoutPort(domain)) && !added[c.certFile] {
 			added[c.certFile] = true
 			b, err := os.ReadFile(c.certFile)
 			if err == nil {

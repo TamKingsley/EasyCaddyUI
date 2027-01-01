@@ -1170,7 +1170,8 @@ function renderOverviewSites() {
 }
 function certFoundFor(domain) { return !!(certsData && (certsData.items || []).some(c => certDomainMatch(c, domain))); }
 function certDomainMatch(c, domain) {
-  domain = String(domain).toLowerCase();
+  domain = String(domain || '').toLowerCase().trim();
+  domain = domain.replace(/^\[([^\]]+)\](?::\d+)?$/, '$1').replace(/^([^:\[\]]+):\d+$/, '$1');
   return (c.domains || []).some(dn => {
     const d = String(dn).toLowerCase();
     if (d === domain) return true;

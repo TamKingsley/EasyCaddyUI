@@ -817,7 +817,7 @@ func (s *Server) handleExportCert(w http.ResponseWriter, r *http.Request) {
 	}
 	s.app.store.AppendAudit("INFO", "certificate exported", map[string]string{"domain": domain})
 	w.Header().Set("Content-Type", "application/x-pem-file")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.crt"`, domain))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.crt"`, safeCertFileName(domain)))
 	_, _ = w.Write(pemBytes)
 }
 
