@@ -5,6 +5,10 @@ let certsData = null, refData = [], state = null, activePage = 'overview', logTa
 let editingSite = null, editingExtras = {}, followTimer = null, previewTimer = null, checkTimer = null;
 let advBasicObj = null, advOptObj = null, advCleared = {};
 let bundledCaddy = false, aboutCaddyVer = '', aboutUnlocked = false, aboutClicks = 0, aboutClickAt = 0;
+// 未保存修改与 hash 路由状态
+const dirtyPages = { sites: false, advanced: false };
+let pendingHash = '';
+function clearDirty(page) { dirtyPages[page] = false; }
 
 const EN = {
   "管理面板登录": "Dashboard login", "输入管理员密码": "Admin password", "登录": "Sign in",
@@ -259,7 +263,17 @@ const EN = {
   "确认": "Confirm", "请确认": "Please confirm", "删除站点": "Delete site", "已删除": "Deleted", "回滚快照": "Restore snapshot",
   "请填写域名": "Domain is required",
   "将从 Caddy 配置中移除该站点并立即热加载生效；写配置前会自动保存快照，可在「配置快照」回滚。": "This site will be removed from the Caddy config and hot-reloaded immediately. A snapshot is saved before writing, so you can roll back from Snapshots.",
-  "确认恢复此快照？回滚前会自动备份当前配置，回滚后立即热加载生效。": "Restore this snapshot? The current config is backed up first and hot-reloaded immediately after restoring."
+  "确认恢复此快照？回滚前会自动备份当前配置，回滚后立即热加载生效。": "Restore this snapshot? The current config is backed up first and hot-reloaded immediately after restoring.",
+  "未保存的更改": "Unsaved changes", "放弃修改": "Discard changes",
+  "当前页面有未保存的更改，离开后这些修改将丢失。确定继续？": "This page has unsaved changes that will be lost if you leave. Continue?",
+  "请填写域名或 IP": "Enter a domain or IP", "域名长度不能超过 255 个字符": "Domain must be at most 255 characters",
+  "域名不能包含空格、引号或花括号等特殊字符": "Domain cannot contain spaces, quotes, braces or other special characters",
+  "IPv6 地址格式不正确，应为 [地址] 或 [地址]:端口": "Invalid IPv6 address; use [address] or [address]:port",
+  "IPv6 地址请用方括号包裹，例如 [::1]:8080": "Wrap IPv6 addresses in brackets, e.g. [::1]:8080",
+  "端口需为 1–65535 的数字": "Port must be a number between 1 and 65535",
+  "IPv4 地址格式不正确（每段 0–255）": "Invalid IPv4 address (each octet must be 0–255)",
+  "泛域名格式不正确，例如 *.example.com": "Invalid wildcard domain, e.g. *.example.com",
+  "域名格式不正确，例如 app.example.com 或 192.168.1.10": "Invalid domain, e.g. app.example.com or 192.168.1.10"
 };
 
 const EN_HTML = {
@@ -367,8 +381,32 @@ async function api(path, method = 'GET', body) {
 }
 
 /* ================= Navigation ================= */
-function go(p) {
+// 离开有未保存修改的页面（站点表单 / 高级配置）前先确认，避免误切页丢失编辑。
+async function confirmDiscard(page) {
+  if (!dirtyPages[page]) return true;
+  const ok = await confirmDialog({
+    title: t('未保存的更改'),
+    lines: [t('当前页面有未保存的更改，离开后这些修改将丢失。确定继续？')],
+    okText: t('放弃修改'),
+    danger: true
+  });
+  if (ok) dirtyPages[page] = false;
+  return ok;
+}
+async function go(p) {
+  if (!document.getElementById('page-' + p)) p = 'overview';
+  if (p === activePage) return true;
+  if (p !== activePage) {
+    const leave = activePage;
+    if ((leave === 'sites' && dirtyPages.sites) || (leave === 'advanced' && dirtyPages.advanced)) {
+      const ok = await confirmDiscard(leave);
+      if (!ok) return false;
+    }
+  }
   activePage = p;
+  // 同步到地址栏 hash：刷新后保持当前页，浏览器后退/前进可切页
+  const h = '#/' + p;
+  if (location.hash !== h) { pendingHash = h; location.hash = h; }
   document.querySelectorAll('.page').forEach(e => e.classList.toggle('active', e.id === 'page-' + p));
   document.querySelectorAll('.nav-item').forEach(e => e.classList.toggle('active', e.dataset.page === p));
   document.getElementById('crumbRoot').textContent = t(PAGE_GROUPS[p] || '工作台');
@@ -382,8 +420,28 @@ function go(p) {
   if (p === 'snapshots') loadSnapshots();
   if (p === 'settings') loadSettingsPage();
   if (p === 'about') { renderAbout(); refreshStatus(); }
+  return true;
 }
 document.querySelectorAll('.nav-item').forEach(b => b.addEventListener('click', () => go(b.dataset.page)));
+window.addEventListener('hashchange', async () => {
+  const p = (location.hash || '').replace(/^#\/?/, '');
+  if (p === pendingHash) { pendingHash = ''; return; }
+  if (!p || p === activePage || !document.getElementById('page-' + p)) return;
+  const ok = await go(p);
+  if (!ok) { pendingHash = '#/' + activePage; location.hash = '#/' + activePage; }
+});
+// 启动时按 hash 恢复页面（如刷新 #/sites 仍停留在站点页）
+function restorePageFromHash() {
+  const p = (location.hash || '').replace(/^#\/?/, '');
+  if (!p || p === activePage) return;
+  const sec = document.getElementById('page-' + p);
+  if (!sec) return;
+  activePage = p;
+  document.querySelectorAll('.page').forEach(e => e.classList.toggle('active', e === sec));
+  document.querySelectorAll('.nav-item').forEach(e => e.classList.toggle('active', e.dataset.page === p));
+  document.getElementById('crumbRoot').textContent = t(PAGE_GROUPS[p] || '工作台');
+  document.getElementById('crumbTitle').textContent = t(PAGE_NAMES[p] || p);
+}
 
 /* ================= Login & session ================= */
 let authRequired = false;
@@ -700,6 +758,7 @@ function mountChipField(el, opts) {
     else if (invalid.length) msg = `<span class="err">${esc(t('格式不正确：'))}${esc(invalid.join('、'))}</span>`;
     else msg = `<span>${esc(t('已添加 {n} 项，最多 {max} 项', { n: values.length, max }))}</span>`;
     hint.innerHTML = msg;
+    el.classList.toggle('invalid', invalid.length > 0 || !!error);
   }
   function addTokens(rawText) {
     const toks = String(rawText || '').split(/[\s,，;；]+/).map(normalize).filter(Boolean);
@@ -771,6 +830,89 @@ function checkChipFields(ids) {
   return true;
 }
 
+/* ================= 站点地址规范化与字段级校验 ================= */
+// site-input-helpers:start
+function normalizeSiteDomainInput(raw) {
+  let v = String(raw ?? '').trim();
+  if (!v) return '';
+  v = v.replace(/。/g, '.').replace(/：/g, ':').replace(/／/g, '/').replace(/[\t\r\n]+/g, '').trim();
+  v = v.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  v = v.toLowerCase();
+  if ((v.match(/:/g) || []).length > 1 && isValidIPv6(v)) return '[' + v + ']';
+  return v;
+}
+// 返回空字符串表示合法，否则返回可经 t() 翻译的错误文案键。
+function siteDomainError(raw) {
+  const d = normalizeSiteDomainInput(raw);
+  if (!d) return '请填写域名或 IP';
+  if (d.length > 255) return '域名长度不能超过 255 个字符';
+  if (/[\s"'`{}<>\\|^]/.test(d)) return '域名不能包含空格、引号或花括号等特殊字符';
+  let host = d, port = '';
+  if (d.startsWith('[')) {
+    const m = d.match(/^\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?$/);
+    if (!m || !isValidIPv6(m[1])) return 'IPv6 地址格式不正确，应为 [地址] 或 [地址]:端口';
+    if (m[2] !== undefined) port = m[2];
+  } else {
+    const colons = (d.match(/:/g) || []).length;
+    if (colons > 1) return 'IPv6 地址请用方括号包裹，例如 [::1]:8080';
+    if (colons === 1) {
+      const i = d.indexOf(':'); host = d.slice(0, i); port = d.slice(i + 1);
+      if (!/^\d{1,5}$/.test(port)) return '端口需为 1–65535 的数字';
+    }
+    if (/^[\d.]+$/.test(host) && host.includes('.')) {
+      if (!isValidIPv4(host)) return 'IPv4 地址格式不正确（每段 0–255）';
+    } else if (host.startsWith('*.')) {
+      if (!isValidHostname(host.slice(2))) return '泛域名格式不正确，例如 *.example.com';
+    } else if (!isValidHostname(host)) {
+      return '域名格式不正确，例如 app.example.com 或 192.168.1.10';
+    }
+  }
+  if (port !== '') {
+    if (!/^(0|[1-9]\d{0,4})$/.test(port)) return '端口需为 1–65535 的数字';
+    const n = Number(port);
+    if (n < 1 || n > 65535) return '端口需为 1–65535 的数字';
+  }
+  return '';
+}
+// site-input-helpers:end
+// 在输入框所在 .field 下常驻显示字段级错误，并同步 aria-invalid 与红框状态。
+function setFieldError(el, msg) {
+  if (!el) return;
+  const field = el.closest('.field') || el.parentElement;
+  if (!field) return;
+  let err = field.querySelector(':scope > .field-err');
+  if (!err) {
+    err = document.createElement('div');
+    err.className = 'field-err';
+    err.setAttribute('role', 'alert');
+    field.appendChild(err);
+  }
+  err.textContent = msg || '';
+  err.hidden = !msg;
+  el.classList.toggle('invalid', !!msg);
+  if (msg) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+}
+function clearFieldError(el) { setFieldError(el, ''); }
+// 校验站点表单的域名输入框：规范化回填、内联报错并聚焦，返回是否通过。
+function checkDomainField(id) {
+  const el = document.getElementById(id);
+  if (!el) return true;
+  const norm = normalizeSiteDomainInput(el.value);
+  if (norm !== el.value) el.value = norm;
+  const msg = siteDomainError(norm);
+  setFieldError(el, msg ? t(msg) : '');
+  if (msg) { el.focus(); toast(t(msg), true); return false; }
+  return true;
+}
+// 服务端返回站点地址错误时，把原因挂到对应域名输入框下。
+function mapSiteErrorToField(id, msg) {
+  if (/站点地址|域名/.test(String(msg || ''))) {
+    const el = document.getElementById(id);
+    if (el) { setFieldError(el, msg); el.focus(); return true; }
+  }
+  return false;
+}
+
 /* ================= HTTPS / TLS 常用设置 ================= */
 let tlsModeTouched = false;
 function siteDomainLooksLocal(domain) {
@@ -807,6 +949,7 @@ function onSiteDomainInput() {
     const domain = document.getElementById('fDomain')?.value || '';
     if (sel) sel.value = siteDomainLooksLocal(domain) ? 'internal' : 'auto';
   }
+  clearFieldError(document.getElementById('fDomain'));
   syncTLSFields();
   previewSite();
 }
@@ -836,10 +979,10 @@ function syncBasicTLS() {
     hint.className = 'help' + (msg && on && mode === 'auto' ? ' tls-ip-warn' : '');
   }
 }
-['fIPAllow', 'fIPDeny'].forEach(id => bindChipField(id, { kind: 'ip', placeholder: id === 'fIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'fIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => previewSite() }));
-['abIPAllow', 'abIPDeny'].forEach(id => bindChipField(id, { kind: 'ip', compact: true, placeholder: id === 'abIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'abIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => previewBasicTier() }));
-bindChipField('fUpstreams', { kind: 'upstream', placeholder: '127.0.0.1:8080', label: t('上游地址'), onChange: () => previewSite() });
-bindChipField('abUpstreams', { kind: 'upstream', placeholder: '127.0.0.1:8080', label: t('上游地址'), onChange: () => previewBasicTier() });
+['fIPAllow', 'fIPDeny'].forEach(id => bindChipField(id, { kind: 'ip', placeholder: id === 'fIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'fIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => { dirtyPages.sites = true; previewSite(); } }));
+['abIPAllow', 'abIPDeny'].forEach(id => bindChipField(id, { kind: 'ip', compact: true, placeholder: id === 'abIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'abIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => { dirtyPages.advanced = true; previewBasicTier(); } }));
+bindChipField('fUpstreams', { kind: 'upstream', placeholder: '127.0.0.1:8080', label: t('上游地址'), onChange: () => { dirtyPages.sites = true; previewSite(); } });
+bindChipField('abUpstreams', { kind: 'upstream', placeholder: '127.0.0.1:8080', label: t('上游地址'), onChange: () => { dirtyPages.advanced = true; previewBasicTier(); } });
 
 /* ================= Sites ================= */
 function siteKind(s) {
@@ -1038,7 +1181,7 @@ function syncPolicySelect(el, policy) {
 function formBaseSite() {
   const ups = getChipValues('fUpstreams');
   return {
-    domain: document.getElementById('fDomain').value.trim(), upstreams: ups,
+    domain: normalizeSiteDomainInput(document.getElementById('fDomain').value), upstreams: ups,
     lb_policy: document.getElementById('fPolicy').value, health_uri: document.getElementById('fHealth').value.trim(),
     health_interval: document.getElementById('fHealthIntv').value.trim(),
     ip_allow: getChipValues('fIPAllow'), ip_deny: getChipValues('fIPDeny'),
@@ -1060,6 +1203,8 @@ function formSite() {
 }
 function openSiteForm(site) {
   const f = document.getElementById('siteForm');
+  dirtyPages.sites = false;
+  clearFieldError(document.getElementById('fDomain'));
   if (site) {
     editingSite = site;
     editingExtras = clone(site);
@@ -1100,8 +1245,23 @@ function openSiteForm(site) {
   previewSite();
   f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-function closeSiteForm() { document.getElementById('siteForm').hidden = true; editingSite = null; editingExtras = {}; }
+function closeSiteForm() {
+  document.getElementById('siteForm').hidden = true;
+  editingSite = null; editingExtras = {};
+  dirtyPages.sites = false;
+  clearFieldError(document.getElementById('fDomain'));
+}
 document.getElementById('fDomain').addEventListener('input', onSiteDomainInput);
+// 失焦时把误粘贴的 https:// 前缀、末尾斜杠、全角符号与大写域名规范化回填
+['fDomain', 'abDomain'].forEach(id => {
+  const el = document.getElementById(id); if (!el) return;
+  el.addEventListener('blur', () => {
+    if (!el.value.trim()) return;
+    const norm = normalizeSiteDomainInput(el.value);
+    if (norm !== el.value) { el.value = norm; el.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  el.addEventListener('input', () => clearFieldError(el));
+});
 ['fHealth', 'fHealthIntv', 'fACMEEmail', 'fTLSCert', 'fTLSKey'].forEach(id => {
   const el = document.getElementById(id); if (el) el.addEventListener('input', previewSite);
 });
@@ -1143,8 +1303,8 @@ function editSite(domain) {
 }
 async function saveSite() {
   if (!checkChipFields(['fUpstreams', 'fIPAllow', 'fIPDeny'])) return;
+  if (!checkDomainField('fDomain')) return;
   const s = formSite();
-  if (!s.domain) { toast(t('请填写域名'), true); document.getElementById('fDomain')?.focus(); return }
   if (editingSite && editingSite.domain && editingSite.domain.toLowerCase() !== s.domain.toLowerCase()) {
     s.original_domain = editingSite.domain;
   }
@@ -1154,7 +1314,10 @@ async function saveSite() {
       sites = r.sites || sites;
       closeSiteForm(); renderSites(); refreshStatus(); refreshHealth(); refreshOverviewStats();
       toast(t('保存并生效') + ' ✓');
-    } catch (e) { toast(fmtErr(e), true) }
+    } catch (e) {
+      const msg = fmtErr(e);
+      if (!mapSiteErrorToField('fDomain', msg)) toast(msg, true);
+    }
   });
 }
 async function deleteSite(domain) {
@@ -1477,8 +1640,10 @@ async function restoreSnap(id) {
 }
 
 /* ================= Advanced page ================= */
-document.querySelectorAll('#advTabs button').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('#advTabs button').forEach(b => b.addEventListener('click', async () => {
   const tier = b.dataset.tier;
+  if (tier === currentTier()) return;
+  if (!(await confirmDiscard('advanced'))) return;
   document.querySelectorAll('#advTabs button').forEach(x => x.classList.toggle('on', x === b));
   ['basic', 'options', 'source'].forEach(k => { const el = document.getElementById('tier-' + k); if (el) el.hidden = k !== tier; });
   if (tier === 'basic') loadBasicTier();
@@ -1545,6 +1710,7 @@ async function previewSingleSite(obj, caddyEl, jsonEl, statusEl) {
 }
 /* --- Tier 1 --- */
 function loadBasicTier() {
+  dirtyPages.advanced = false;
   const d = document.getElementById('advBasicSite')?.value || sites[0]?.domain;
   const s = sites.find(x => x.domain === d) || sites[0];
   const empty = document.getElementById('advBasicEmpty');
@@ -1584,7 +1750,7 @@ function loadBasicTier() {
 }
 function basicTierObject() {
   const o = clone(advBasicObj || {});
-  o.domain = document.getElementById('abDomain').value.trim();
+  o.domain = normalizeSiteDomainInput(document.getElementById('abDomain').value);
   o.upstreams = getChipValues('abUpstreams');
   o.lb_policy = document.getElementById('abPolicy').value;
   o.health_uri = document.getElementById('abHealth').value.trim();
@@ -1620,17 +1786,28 @@ function previewBasicTier() {
 });
 async function saveBasicTier() {
   if (!checkChipFields(['abUpstreams', 'abIPAllow', 'abIPDeny'])) return;
+  if (!checkDomainField('abDomain')) return;
   return withBusy(document.getElementById('advBasicSaveBtn'), async () => {
     try {
       const payload = basicTierObject();
       await api('/api/sites', 'POST', payload);
-      advBasicObj = null; await refreshSites(); refreshStatus(); refreshHealth();
+      advBasicObj = null; clearDirty('advanced'); await refreshSites(); refreshStatus(); refreshHealth();
       const sel = document.getElementById('advBasicSite');
       if (sel && payload.domain) sel.value = payload.domain;
       loadBasicTier(); toast(t('保存并生效') + ' ✓');
-    } catch (e) { toast(fmtErr(e), true) }
+    } catch (e) {
+      const msg = fmtErr(e);
+      if (!mapSiteErrorToField('abDomain', msg)) toast(msg, true);
+    }
   });
 }
+// 数字字段的合法范围：渲染时输出 min/max/step，输入时夹取，避免提交越界值再被后端拒绝。
+const ADV_NUM_RANGES = {
+  health_port: { min: 1, max: 65535 },
+  max_fails: { min: 0, max: 1000 },
+  lb_retries: { min: 0, max: 20 },
+  redir_code: { min: 300, max: 399 }
+};
 /* --- Tier 2: 18 options --- */
 const ADV_GROUPS = [
   { title: "反代必配 · 6 项", items: [
@@ -1712,9 +1889,11 @@ function renderOptionTier() {
           }).join('');
           h += `<div class="opt-param"><label>${esc(t(f.label || f.k))}</label><select data-adv-k="${esc(f.k)}" data-adv-type="${strSel ? 'string' : 'number'}">${optsHtml}</select></div>`;
         } else if (f.type === 'number') {
-          h += `<div class="opt-param"><label>${esc(t(f.label || f.k))}</label><input type="number" data-adv-k="${esc(f.k)}" data-adv-type="number" placeholder="${esc(f.ph || '')}" value="${v === '' ? '' : esc(v)}"></div>`;
+          const rng = ADV_NUM_RANGES[f.k] || {};
+          const attrs = (rng.min !== undefined ? ` min="${rng.min}"` : '') + (rng.max !== undefined ? ` max="${rng.max}"` : '') + ' step="1"';
+          h += `<div class="opt-param"><label>${esc(t(f.label || f.k))}</label><input type="number"${attrs} data-adv-k="${esc(f.k)}" data-adv-type="number" placeholder="${esc(f.ph || '')}" value="${v === '' ? '' : esc(v)}"></div>`;
         } else if (f.type === 'password') {
-          h += `<div class="opt-param"><label>${esc(t(f.label || f.k))}</label><input type="password" data-adv-k="${esc(f.k)}" data-adv-type="string" placeholder="${esc(t(f.ph || ''))}" autocomplete="new-password" value=""></div>`;
+          h += `<div class="opt-param"><label>${esc(t(f.label || f.k))}</label><input type="password" data-adv-k="${esc(f.k)}" data-adv-type="string" maxlength="72" placeholder="${esc(t(f.ph || ''))}" autocomplete="new-password" value=""></div>`;
         } else {
           h += `<div class="opt-param"><label>${esc(t(f.label || f.k))}</label><input type="text" data-adv-k="${esc(f.k)}" data-adv-type="string" placeholder="${esc(f.ph || '')}" value="${esc(v)}"></div>`;
         }
@@ -1731,6 +1910,7 @@ function renderOptionTier() {
       compact: true, values: advOptObj[k] || [], label: t('IP 白名单'),
       onChange: vals => {
         advOptObj[k] = vals;
+        dirtyPages.advanced = true;
         const card = el.closest('.opt');
         if (card) {
           const it = ADV_ITEMS[Number(card.dataset.idx)];
@@ -1793,7 +1973,16 @@ function renderOptionTier() {
       const k = el.dataset.advK, type = el.dataset.advType;
       if (type === 'lines') advOptObj[k] = el.value.split('\n').map(x => x.trim()).filter(Boolean);
       else if (type === 'list') advOptObj[k] = el.value.trim().split(/[\s,]+/).filter(Boolean);
-      else if (type === 'number') advOptObj[k] = Number(el.value) || 0;
+      else if (type === 'number') {
+        const rng = ADV_NUM_RANGES[k];
+        if (rng && el.value !== '' && Number.isFinite(Number(el.value))) {
+          let n = Math.round(Number(el.value));
+          if (rng.min !== undefined && n < rng.min) n = rng.min;
+          if (rng.max !== undefined && n > rng.max) n = rng.max;
+          if (String(n) !== el.value) el.value = String(n);
+          advOptObj[k] = n;
+        } else advOptObj[k] = Number(el.value) || 0;
+      }
       else if (type === 'bool') advOptObj[k] = el.checked;
       else advOptObj[k] = el.value;
       if (type === 'lines' || type === 'list' || type === 'string') { /* keep card visual state on next render */ }
@@ -1804,6 +1993,7 @@ function renderOptionTier() {
   });
 }
 function loadOptionsTier() {
+  dirtyPages.advanced = false;
   const d = document.getElementById('advOptSite')?.value || sites[0]?.domain;
   const s = sites.find(x => x.domain === d) || sites[0];
   const empty = document.getElementById('advOptEmpty');
@@ -1838,7 +2028,7 @@ async function saveOptionsTier() {
     try {
       const payload = clone(advOptObj);
       await api('/api/sites', 'POST', payload);
-      advOptObj = null; await refreshSites(); refreshStatus(); refreshHealth(); loadOptionsTier(); toast(t('保存并生效') + ' ✓');
+      advOptObj = null; clearDirty('advanced'); await refreshSites(); refreshStatus(); refreshHealth(); loadOptionsTier(); toast(t('保存并生效') + ' ✓');
     } catch (e) { toast(fmtErr(e), true) }
   });
 }
@@ -1863,6 +2053,7 @@ async function loadConfig() {
     let val = c.caddyfile || '';
     if (!val.trim() && c.json && Object.keys(c.json || {}).length) val = JSON.stringify(c.json, null, 2);
     ed.value = val; updateLines();
+    clearDirty('advanced');
     setCheckStatus(t('尚未检查'), '');
     document.getElementById('checkIssues').innerHTML = '';
   } catch (e) { toast(fmtErr(e), true) }
@@ -1908,6 +2099,7 @@ async function saveAdvanced() {
     try {
       // 不主动指定 format，由后端按内容判断是 JSON 还是 Caddyfile（避免带全局选项块的 Caddyfile 被误判成 JSON）
       await api('/api/config', 'POST', { content });
+      clearDirty('advanced');
       await refreshSites(); refreshStatus(); refreshHealth(); await loadConfig(); toast(t('保存并生效') + ' ✓');
     } catch (e) { toast(fmtErr(e), true) }
   });
@@ -2023,7 +2215,7 @@ async function withBusy(btn, fn) {
 // CSP 禁止内联事件后，所有交互统一通过 data-act / data-change / data-input 委托分发。
 const CLICK_ACTIONS = {
   'go': el => go(el.dataset.arg || 'overview'),
-  'go-add-site': () => { go('sites'); openSiteForm(); },
+  'go-add-site': async () => { if (await go('sites')) openSiteForm(); },
   'detect-version': () => detectVersion(),
   'lang': el => setLang(el.dataset.arg === 'en' ? 'en' : 'zh'),
   'toggle-dark': () => toggleDark(),
@@ -2033,14 +2225,14 @@ const CLICK_ACTIONS = {
   'quit-app': () => quitApp(),
   'open-site-form': () => openSiteForm(),
   'save-site': () => saveSite(),
-  'close-site-form': () => closeSiteForm(),
+  'close-site-form': () => { clearDirty('sites'); closeSiteForm(); },
   'refresh-access-logs': () => refreshAccessLogs(),
   'load-logs': () => loadLogs(),
   'load-certs': () => loadCerts(),
   'create-snapshot': () => createSnapshot(),
   'save-basic-tier': () => saveBasicTier(),
   'save-options-tier': () => saveOptionsTier(),
-  'load-config': () => loadConfig(),
+  'load-config': async () => { if (!(await confirmDiscard('advanced'))) return; await loadConfig(); },
   'run-check': () => runCheck(),
   'save-advanced': () => saveAdvanced(),
   'toggle-dict': () => toggleDict(),
@@ -2054,8 +2246,14 @@ const CLICK_ACTIONS = {
 };
 const CHANGE_ACTIONS = {
   'policy-help': () => renderPolicyHelp(),
-  'load-basic-tier': () => loadBasicTier(),
-  'load-options-tier': () => loadOptionsTier(),
+  'load-basic-tier': async el => {
+    if (!(await confirmDiscard('advanced'))) { if (advBasicObj && advBasicObj.domain) el.value = advBasicObj.domain; return; }
+    loadBasicTier();
+  },
+  'load-options-tier': async el => {
+    if (!(await confirmDiscard('advanced'))) { if (advOptObj && advOptObj.domain) el.value = advOptObj.domain; return; }
+    loadOptionsTier();
+  },
   'save-settings': () => saveSettings()
 };
 const INPUT_ACTIONS = {
@@ -2084,6 +2282,40 @@ document.addEventListener('input', e => {
 });
 
 /* ================= Init ================= */
+// 跟踪站点表单 / 高级配置的未保存修改：切页、切选项卡、切换站点或关闭页面前提示。
+function bindDirtyTracking() {
+  const siteForm = document.getElementById('siteForm');
+  if (siteForm) {
+    const markSite = () => { if (!siteForm.hidden) dirtyPages.sites = true; };
+    siteForm.addEventListener('input', markSite);
+    siteForm.addEventListener('change', markSite);
+  }
+  ['tier-basic', 'tier-options', 'tier-source'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const markAdv = ev => {
+      const tgt = ev.target;
+      // 站点选择器与文档搜索框不产生编辑内容
+      if (tgt && tgt.closest && tgt.closest('#advBasicSite, #advOptSite, #dictSearch')) return;
+      if (!el.hidden) dirtyPages.advanced = true;
+    };
+    el.addEventListener('input', markAdv);
+    el.addEventListener('change', markAdv);
+  });
+  window.addEventListener('beforeunload', e => {
+    if (dirtyPages.sites || dirtyPages.advanced) { e.preventDefault(); e.returnValue = ''; }
+  });
+  // Esc 关闭站点编辑表单（确认弹窗打开时交给弹窗处理）
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const mask = document.getElementById('confirmMask');
+    if (mask && !mask.hidden) return;
+    const sf = document.getElementById('siteForm');
+    if (sf && !sf.hidden) { clearDirty('sites'); closeSiteForm(); }
+  });
+}
+bindDirtyTracking();
+restorePageFromHash();
 async function refreshAll() {
   await refreshStatus();
   await refreshSites();

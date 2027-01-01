@@ -29,16 +29,32 @@ var (
 	reLBKey    = regexp.MustCompile(`^[A-Za-z0-9._\-]{1,64}$`)
 )
 
-// canonicalSiteDomain 规范化站点地址：裸 IPv6 地址补上方括号，其余原样返回。
+// canonicalSiteDomain 规范化站点地址：去掉首尾空白与误粘贴的 http(s):// 前缀、末尾斜杠，
+// 全角句点/冒号/斜杠转半角，域名统一小写，裸 IPv6 地址补上方括号。
 func canonicalSiteDomain(raw string) string {
 	d := strings.TrimSpace(raw)
 	if d == "" {
 		return ""
 	}
-	if net.ParseIP(d) != nil && strings.Contains(d, ":") {
-		return "[" + d + "]"
+	if strings.ContainsAny(d, "。：／\t\r\n") {
+		r := strings.NewReplacer("。", ".", "：", ":", "／", "/", "\t", "", "\r", "", "\n", "")
+		d = strings.TrimSpace(r.Replace(d))
 	}
-	return d
+	lower := strings.ToLower(d)
+	for _, prefix := range []string{"https://", "http://"} {
+		if strings.HasPrefix(lower, prefix) {
+			d = d[len(prefix):]
+			break
+		}
+	}
+	d = strings.TrimRight(d, "/")
+	if d == "" {
+		return ""
+	}
+	if net.ParseIP(d) != nil && strings.Contains(d, ":") {
+		return "[" + strings.ToLower(d) + "]"
+	}
+	return strings.ToLower(d)
 }
 
 // splitSiteDomain 拆分「主机[:端口]」，支持 [IPv6]:port、裸 IPv6、IPv4 与域名。
@@ -95,6 +111,11 @@ func validSiteDomain(domain string) bool {
 	}
 	if host == "localhost" {
 		return true
+	}
+	// 纯数字与点组成的地址必须是合法 IPv4（net.ParseIP 已在上面返回），
+	// 避免把 256.1.1.1 这类越界输入当成普通域名放行。
+	if strings.Trim(host, "0123456789.") == "" {
+		return false
 	}
 	return reDomain.MatchString(host)
 }
