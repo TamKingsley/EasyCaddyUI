@@ -323,14 +323,17 @@ func TestReadAccessLogTailAndGzipRotation(t *testing.T) {
 		`{"level":"warn","ts":` + bigFloat(now.Add(-30*time.Second)) + `,"msg":"something odd"}`,
 	})
 	entries, total := ReadAccessLogTail(dir, 10, "", "")
-	if total != 2 || len(entries) != 2 {
+	if total != 3 || len(entries) != 3 {
 		t.Fatalf("tail entries=%d total=%d", len(entries), total)
 	}
-	if entries[0].Status != 200 || entries[0].Host != "api.example.com" || entries[0].URI != "/x?y=1" || entries[0].Method != "POST" || entries[0].ClientIP != "1.2.3.4" {
-		t.Fatalf("access entry parse wrong: %+v", entries[0])
+	if entries[0].Host != "old.example.com" {
+		t.Fatalf("rotated log not read in chronological order: %+v", entries[0])
 	}
-	if entries[1].Level != "WARN" {
-		t.Fatalf("level filter data wrong: %+v", entries[1])
+	if entries[1].Status != 200 || entries[1].Host != "api.example.com" || entries[1].URI != "/x?y=1" || entries[1].Method != "POST" || entries[1].ClientIP != "1.2.3.4" {
+		t.Fatalf("access entry parse wrong: %+v", entries[1])
+	}
+	if entries[2].Level != "WARN" {
+		t.Fatalf("level filter data wrong: %+v", entries[2])
 	}
 	filtered, _ := ReadAccessLogTail(dir, 10, "warn", "")
 	if len(filtered) != 1 || filtered[0].Msg != "something odd" {

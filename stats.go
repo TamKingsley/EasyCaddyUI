@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -275,7 +276,8 @@ func percentileMS(durations []float64, p float64) float64 {
 	}
 	cp := append([]float64(nil), durations...)
 	sort.Float64s(cp)
-	idx := int(float64(len(cp))*p + 0.999999)
+	// 最近秩法：P(p) 取排序后第 ceil(n*p) 个元素（1-based），对应下标 ceil(n*p)-1。
+	idx := int(math.Ceil(float64(len(cp))*p)) - 1
 	if idx >= len(cp) {
 		idx = len(cp) - 1
 	}
@@ -512,53 +514,68 @@ type AccessLogEntry struct {
 	Raw        string  `json:"raw,omitempty"`
 }
 
-// ReadAccessLogTail 读取 access.log 最近若干行，支持按级别和关键字过滤。
+// effectiveLogLevel 返回日志记录用于筛选/展示的级别。
+// Caddy access log 的 level 固定为 info，因此访问日志按状态码映射：
+// 5xx → error，4xx → warn，其余 → info；非访问日志行沿用原始 level。
+func effectiveLogLevel(rec accessRecord) string {
+	if rec.IsAccess {
+		switch {
+		case rec.Status >= 500:
+			return "ERROR"
+		case rec.Status >= 400:
+			return "WARN"
+		default:
+			return "INFO"
+		}
+	}
+	lv := strings.ToUpper(strings.TrimSpace(rec.Level))
+	if lv == "" {
+		return "INFO"
+	}
+	return lv
+}
+
+func logLevelRank(lv string) int {
+	switch strings.ToLower(strings.TrimSpace(lv)) {
+	case "debug":
+		return 0
+	case "info":
+		return 1
+	case "warn", "warning":
+		return 2
+	case "error":
+		return 3
+	case "fatal", "panic":
+		return 4
+	}
+	return 1
+}
+
+// ReadAccessLogTail 读取访问日志（含轮转文件）最近若干条，支持按最低级别和关键字过滤。
+// 复用 stats 的日志缓存（按文件指纹判断是否失效），避免前端轮询时反复全量扫描大日志。
 func ReadAccessLogTail(dataDir string, limit int, level, query string) ([]AccessLogEntry, int) {
 	if limit <= 0 || limit > 5000 {
 		limit = 200
 	}
-	files := accessLogFiles(dataDir)
-	var primary string
-	for _, f := range files {
-		if filepath.Base(f) == "access.log" {
-			primary = f
-		}
-	}
-	if primary == "" && len(files) > 0 {
-		primary = files[len(files)-1]
-	}
 	out := []AccessLogEntry{}
-	if primary == "" {
+	records, files, scanned := logCache.load(dataDir)
+	if len(files) == 0 {
 		return out, 0
 	}
-	rc, err := openLogFile(primary)
-	if err != nil {
-		return out, 0
-	}
-	defer rc.Close()
 	level = strings.ToLower(strings.TrimSpace(level))
 	query = strings.ToLower(strings.TrimSpace(query))
-	sc := bufio.NewScanner(rc)
-	sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
-	total := 0
-	for sc.Scan() {
-		line := sc.Text()
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		total++
+	minRank := 0
+	useLevel := level != "" && level != "all"
+	if useLevel {
+		minRank = logLevelRank(level)
+	}
+	for _, rec := range records {
+		line := rec.Raw
 		if query != "" && !strings.Contains(strings.ToLower(line), query) {
 			continue
 		}
-		rec, ok := parseAccessLine(line)
-		if !ok {
-			continue
-		}
-		lv := strings.ToUpper(rec.Level)
-		if lv == "" {
-			lv = "INFO"
-		}
-		if level != "" && level != "all" && strings.ToLower(lv) != level {
+		lv := effectiveLogLevel(rec)
+		if useLevel && logLevelRank(lv) < minRank {
 			continue
 		}
 		e := AccessLogEntry{
@@ -574,9 +591,6 @@ func ReadAccessLogTail(dataDir string, limit int, level, query string) ([]Access
 				e.URI = uri
 			}
 		} else {
-			e.Raw = rec.Msg
-		}
-		if !rec.IsAccess {
 			// 非访问日志行保留原文，便于排障
 			e.Raw = truncateStr(rec.Raw, 600)
 		}
@@ -585,7 +599,7 @@ func ReadAccessLogTail(dataDir string, limit int, level, query string) ([]Access
 	if len(out) > limit {
 		out = out[len(out)-limit:]
 	}
-	return out, total
+	return out, scanned
 }
 
 func extractURI(rawLine string) string {

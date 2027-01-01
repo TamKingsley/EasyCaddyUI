@@ -210,6 +210,7 @@ const EN = {
   "掩码访客 IP（request>remote_ip ip_mask 16 32）": "Mask visitor IPs (request>remote_ip ip_mask 16 32)",
   "外部配置": "External config",
   "该负载均衡策略来自高级配置或外部配置，表单会原样保留。": "This load balancing policy comes from advanced/external config and is preserved by the form.",
+  "掩码访客 IP（同时脱敏 request.remote_ip 与 request.client_ip）": "Mask visitor IPs (both request.remote_ip and request.client_ip)",
   "按时间点轮转、保留 90 天；默认 gzip 压缩，可关闭": "Rotate at a fixed time, retain 90 days; gzip enabled by default, can be turned off",
   "健康检查端口": "Health port", "被动熔断窗口": "Fail duration", "失败次数阈值": "Max fails",
   "请求头改写": "Request headers", "响应头改写": "Response headers", "重试次数": "Retries",
@@ -1527,7 +1528,7 @@ const ADV_GROUPS = [
     { id: 'email', n: "到期提醒邮箱", c: "tls email", d: "ACME 注册与证书到期提醒邮箱", fields: [{ k: 'acme_email', ph: 'me@example.com', def: '', label: '邮箱' }], enabled: s => !!s.acme_email },
     { id: 'resolvers', n: "DNS 解析器", c: "tls resolvers", d: "配合 DNS-01 指定挑战使用的解析器（如 223.5.5.5）", fields: [{ k: 'tls_resolvers', ph: '223.5.5.5', def: '', label: '解析器' }], enabled: s => !!s.tls_resolvers },
     { id: 'metrics', n: "指标暴露", c: "metrics", d: "在站点级启用 Prometheus 指标；全局按域名拆分在设置页开启", fields: [], enabled: s => !!s.metrics },
-    { id: 'mask', n: "日志脱敏", c: "format filter / ip_mask", d: "掩码访客 IP（request>remote_ip ip_mask 16 32）", fields: [], enabled: s => !!s.log_ip_mask },
+    { id: 'mask', n: "日志脱敏", c: "format filter / ip_mask", d: "掩码访客 IP（同时脱敏 request.remote_ip 与 request.client_ip）", fields: [], enabled: s => !!s.log_ip_mask },
     { id: 'roll', n: "日志轮转与保留", c: "roll_at / roll_uncompressed", d: "按时间点轮转、保留 90 天；默认 gzip 压缩，可关闭", fields: [{ k: 'log_roll_at', ph: '00:00', def: '00:00', label: '轮转时间' }, { k: 'log_keep_for', ph: '90d', def: '90d', label: '保留时长' }, { k: 'log_uncompressed', ph: '', def: true, type: 'bool', label: '关闭压缩' }], enabled: s => !!s.log_roll_at || !!s.log_keep_for || !!s.log_uncompressed }
   ] }
 ];
