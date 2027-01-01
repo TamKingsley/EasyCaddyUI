@@ -132,6 +132,56 @@ console.log('I18N_STATIC_OK ' + keys.size);
 	}
 }
 
+// 首次打开且没有保存过语言偏好时，按系统/浏览器语言决定默认语言：
+// 中文系统 → 中文，其余 → 英文；手动切换过的偏好优先。
+func TestInitialLanguageFromSystemLocale(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found; skip JS language init test")
+	}
+	appJS, err := os.ReadFile("web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(appJS)
+	i := strings.Index(src, "// lang-init:start")
+	j := strings.Index(src, "// lang-init:end")
+	if i < 0 || j <= i {
+		t.Fatal("lang-init markers not found in web/app.js")
+	}
+	block := src[i : j+len("// lang-init:end")]
+	if !regexp.MustCompile(`(?m)^initLangFromSystem\(\);\r?\nsyncThemeLabel\(\);`).MatchString(src) {
+		t.Fatal("initLangFromSystem() must run at startup before first render")
+	}
+	if strings.Contains(src, "getItem('ecu_lang') === 'en'") {
+		t.Fatal("legacy hard-coded zh default still present")
+	}
+	script := block + `
+const cases = [
+  ['zh-CN', 'zh'], ['zh-TW', 'zh'], ['zh-Hans-CN', 'zh'], ['zh', 'zh'], ['ZH-cn', 'zh'],
+  ['en-US', 'en'], ['en', 'en'], ['en-GB', 'en'], ['ja-JP', 'en'], ['fr-FR', 'en'], ['', 'zh']
+];
+const bad = [];
+for (const [loc, want] of cases) {
+  if (resolveInitialLang('', [loc]) !== want) bad.push([loc, want, resolveInitialLang('', [loc])]);
+  if (resolveInitialLang(null, [loc, 'zh-CN']) !== want && want === 'en') bad.push(['multi ' + loc, want, resolveInitialLang(null, [loc, 'zh-CN'])]);
+}
+if (resolveInitialLang('zh', ['en-US']) !== 'zh') bad.push(['saved zh override', 'zh', resolveInitialLang('zh', ['en-US'])]);
+if (resolveInitialLang('en', ['zh-CN']) !== 'en') bad.push(['saved en override', 'en', resolveInitialLang('en', ['zh-CN'])]);
+if (resolveInitialLang('', []) !== 'zh' || resolveInitialLang('xx', []) !== 'zh') bad.push(['empty default', 'zh']);
+if (resolveInitialLang('', null) !== 'zh') bad.push(['null navLangs', 'zh']);
+if (bad.length) { console.error(JSON.stringify(bad, null, 1)); process.exit(1); }
+console.log('LANG_INIT_OK ' + cases.length);
+`
+	f, _ := os.CreateTemp(t.TempDir(), "lang-init-*.js")
+	_, _ = f.WriteString(script)
+	_ = f.Close()
+	out, err := exec.Command(node, f.Name()).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "LANG_INIT_OK") {
+		t.Fatalf("language auto-detect failed:\n%s\nerr=%v", out, err)
+	}
+}
+
 // 静态语法检查提示（syntax.go 的 Msg）与后端自动生成的快照说明（note 字段）
 // 都以中文存储，英文模式下需由前端 localizeCheckMsg / localizeSnapNote 翻译。
 func TestSyntaxIssuesAndSnapshotNotesLocalized(t *testing.T) {

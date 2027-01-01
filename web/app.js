@@ -561,7 +561,33 @@ function toggleGlass() {
 }
 if (localStorage.getItem('ecu_dark') === '1') document.body.classList.add('dark');
 if (localStorage.getItem('ecu_glass') === '0') document.body.classList.remove('glass');
-if (localStorage.getItem('ecu_lang') === 'en') lang = 'en';
+// lang-init:start
+// 首次打开（尚无语言偏好）按系统/浏览器语言决定界面语言：首选语言是中文 → 中文，其余 → 英文；
+// 用户手动切换后 localStorage 中的偏好优先。
+function resolveInitialLang(saved, navLangs) {
+  if (saved === 'zh' || saved === 'en') return saved;
+  const primary = String((navLangs && navLangs[0]) || '').toLowerCase();
+  if (primary.indexOf('zh') === 0) return 'zh';
+  if (primary) return 'en';
+  return 'zh';
+}
+function browserLangs() {
+  const list = [];
+  try {
+    if (navigator.languages && navigator.languages.length) {
+      for (let i = 0; i < navigator.languages.length; i++) list.push(navigator.languages[i]);
+    } else if (navigator.language) list.push(navigator.language);
+  } catch (e) { }
+  return list;
+}
+function initLangFromSystem() {
+  let saved = '';
+  try { saved = localStorage.getItem('ecu_lang') || ''; } catch (e) { }
+  lang = resolveInitialLang(saved, browserLangs());
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+}
+// lang-init:end
+initLangFromSystem();
 syncThemeLabel();
 
 /* ================= API client ================= */
