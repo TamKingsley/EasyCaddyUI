@@ -356,6 +356,10 @@ func bigFloat(t time.Time) string {
 }
 
 func TestScanCertsAndExport(t *testing.T) {
+	// 隔离用户真实的 Caddy 证书存储（Windows %AppData%\Caddy 等），避免本机已有证书干扰断言。
+	t.Setenv("AppData", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	storeDir := t.TempDir()
 	certDir := filepath.Join(storeDir, "certificates", "acme-v02.api.letsencrypt.org-directory", "test")
 	if err := os.MkdirAll(certDir, 0o700); err != nil {

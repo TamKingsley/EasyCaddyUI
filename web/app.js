@@ -37,7 +37,7 @@ const EN = {
   "来源：GET /metrics": "Source: GET /metrics", "上游地址": "Upstream", "最近操作": "Recent activity",
   "查看全部": "View all", "站点与反向代理": "Sites & Reverse Proxy",
   "表单生成 Caddyfile，经 /adapt 预检后热加载": "Forms generate Caddyfile, validated by /adapt then hot-loaded",
-  "新增站点": "Add site", "上游地址（多个用空格分隔）": "Upstreams (space separated)",
+  "新增站点": "Add site", "上游地址（可填多个）": "Upstreams (one or more)",
   "负载均衡策略": "Load balancing policy", "健康检查路径（可选）": "Health URI (optional)",
   "健康检查间隔": "Health check interval", "自动 HTTPS（Let's Encrypt）": "Automatic HTTPS (Let's Encrypt)",
   "gzip / zstd 压缩": "gzip / zstd compression", "保存并生效": "Save & apply", "取消": "Cancel",
@@ -60,7 +60,7 @@ const EN = {
   "去新增站点": "Add a site",
   "先新增一个站点": "Add a site to see the preview",
   "选择站点后显示配置预览": "Select a site to preview its config",
-  "可填 IP:端口 或 主机名:端口；纯静态或整站重定向站点可留空（在高级选项配置）。": "Use IP:port or hostname:port; leave empty for static or redirect-only sites configured in Advanced options.",
+  "支持 IP:端口 或 主机名:端口（如 127.0.0.1:8080、backend:9000、[::1]:8080），回车或逗号添加、可直接粘贴多个（最多 16 项）；粘贴 http(s):// 完整地址会自动去掉协议与末尾斜杠；纯静态或整站重定向站点可留空。": "Use IP:port or hostname:port (e.g. 127.0.0.1:8080, backend:9000, [::1]:8080). Press Enter or comma to add, or paste multiple at once (up to 16). Pasting a full http(s):// URL strips the scheme and trailing slashes; leave empty for static or redirect-only sites.",
   "需要更多选项请到「高级配置 → ② 高级选项」": "More options live in Advanced → ② Advanced options",
   "按域名、路径、状态码、延迟聚合 · 数据来自 Caddy JSON access log": "Aggregated by host, path, status and latency · from Caddy JSON access log",
   "请求量与 P95 延迟": "Requests & P95 latency", "按状态段与具体状态码": "By status class and exact code",
@@ -244,7 +244,7 @@ const EN = {
   "白名单非空时只允许名单内 IP/网段访问，其余返回 403；黑名单始终拒绝。支持单个 IP 与 CIDR 网段，回车或逗号添加、可直接粘贴多个（最多 32 项）；站点前有 CDN/反代时需同时配置「可信代理」。": "When the allowlist is non-empty only listed IPs/ranges may access the site; everything else gets 403. Addresses in the blocklist are always denied. Accepts single IPs and CIDR ranges; press Enter or comma to add, paste multiple at once (up to 32). Behind a CDN or reverse proxy, also configure Trusted proxies.",
   "移除": "Remove", "继续添加…": "Add more…", "客户端": "Client",
   "输入 IP 或 CIDR，回车添加": "Enter an IP or CIDR, press Enter",
-  "格式不正确：": "Invalid format: ", "已添加 {n} 项，最多 {max} 项": "{n} added, up to {max}",
+  "格式不正确：": "Invalid format: ", "{label}格式不正确：": "Invalid {label}: ", "已添加 {n} 项，最多 {max} 项": "{n} added, up to {max}",
   "最多只能添加 {max} 项": "At most {max} entries allowed", "支持单个 IP / CIDR，可一次粘贴多个": "Single IPs or CIDRs; paste multiple at once",
   "已关闭 HTTPS，站点将以 HTTP 监听": "HTTPS is off; this site will be served over HTTP",
   "内部自签：使用 Caddy 本地 CA，适合内网与 IP / localhost 测试。": "Internal CA: uses Caddy's local CA, good for LAN and IP / localhost testing.",
@@ -560,42 +560,103 @@ async function saveCaddyPath() {
   } catch (e) { toast(fmtErr(e), true) }
 }
 
-/* ================= 多值 IP 标签输入 ================= */
+/* ================= 多值标签输入（IP / 上游） ================= */
+// chip-validators:start
+function isValidIPv4(s) {
+  const parts = String(s || '').split('.');
+  if (parts.length !== 4) return false;
+  return parts.every(p => /^(0|[1-9]\d{0,2})$/.test(p) && Number(p) <= 255);
+}
+function isValidIPv6(raw) {
+  let s = String(raw || '').toLowerCase();
+  if (!s || s.length > 45 || !/^[0-9a-f:.]+$/.test(s) || s.includes(':::')) return false;
+  if (s.includes('.')) {
+    const idx = s.lastIndexOf(':');
+    if (idx < 0 || !isValidIPv4(s.slice(idx + 1))) return false;
+    s = s.slice(0, idx + 1) + '0:0';
+  }
+  const dbl = s.split('::');
+  if (dbl.length > 2) return false;
+  const groupsOf = part => part ? part.split(':') : [];
+  const ok = groups => groups.every(g => /^[0-9a-f]{1,4}$/.test(g));
+  if (dbl.length === 2) {
+    const left = groupsOf(dbl[0]), right = groupsOf(dbl[1]);
+    return ok(left) && ok(right) && left.length + right.length < 8;
+  }
+  const groups = groupsOf(s);
+  return ok(groups) && groups.length === 8;
+}
+function isValidHostname(s) {
+  const h = String(s || '');
+  if (!h || h.length > 253) return false;
+  return h.split('.').every(l => /^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$/.test(l));
+}
 function normalizeIPToken(raw) {
   let v = String(raw || '').trim();
   if (v.startsWith('[') && v.endsWith(']')) v = v.slice(1, -1);
   return v;
 }
 function validIPToken(raw) {
-  let v = normalizeIPToken(raw);
+  const v = normalizeIPToken(raw);
   if (!v) return false;
-  let ip = v, prefix = '';
   const slash = v.indexOf('/');
-  if (slash >= 0) { ip = v.slice(0, slash); prefix = v.slice(slash + 1); }
+  let ip = v, prefix = '';
+  if (slash >= 0) {
+    if (v.indexOf('/', slash + 1) >= 0) return false;
+    ip = v.slice(0, slash); prefix = v.slice(slash + 1);
+    if (!/^(0|[1-9]\d{0,2})$/.test(prefix)) return false;
+  }
   const isV6 = ip.includes(':');
-  if (prefix !== '') {
-    if (!/^\d{1,3}$/.test(prefix)) return false;
-    const n = Number(prefix);
-    if (n < 0 || n > (isV6 ? 128 : 32)) return false;
-  }
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
-    return ip.split('.').every(o => Number(o) >= 0 && Number(o) <= 255);
-  }
-  // IPv6 做基础形态检查，最终由后端 net.ParseIP 校验
-  if (isV6 && /^[0-9a-fA-F:.]+$/.test(ip) && ip.length >= 2 && ip.length <= 45) {
-    const dbl = ip.split('::');
-    if (dbl.length > 2) return false;
-    if (dbl.length === 1 && ip.split(':').filter(Boolean).length !== 8) return false;
-    return true;
-  }
-  return false;
+  if (slash >= 0 && Number(prefix) > (isV6 ? 128 : 32)) return false;
+  return isV6 ? isValidIPv6(ip) : isValidIPv4(ip);
 }
+function normalizeUpstreamToken(raw) {
+  let v = String(raw || '').trim();
+  return v.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+}
+function validUpstreamToken(raw) {
+  const v = normalizeUpstreamToken(raw);
+  if (!v || v.length > 255 || /\s/.test(v) || v.includes('..')) return false;
+  if (!/^[A-Za-z0-9._:\[\]-]+$/.test(v) || v.includes('://')) return false;
+  let host = v, port = '';
+  if (v.startsWith('[')) {
+    const m = v.match(/^\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?$/);
+    if (!m || !isValidIPv6(m[1])) return false;
+    if (m[2] !== undefined) port = m[2];
+  } else {
+    const colons = (v.match(/:/g) || []).length;
+    if (colons > 1) return false; // IPv6 必须写成 [addr] 或 [addr]:port，避免与端口歧义
+    if (colons === 1) {
+      const idx = v.indexOf(':');
+      host = v.slice(0, idx); port = v.slice(idx + 1);
+      if (!/^\d{1,5}$/.test(port)) return false;
+    }
+    if (/^[\d.]+$/.test(host)) {
+      if (!isValidIPv4(host)) return false;
+    } else if (!isValidHostname(host)) return false;
+  }
+  if (port !== '') {
+    if (!/^(0|[1-9]\d{0,4})$/.test(port)) return false;
+    const n = Number(port);
+    if (n < 1 || n > 65535) return false;
+  }
+  return true;
+}
+// chip-validators:end
+const CHIP_KINDS = {
+  ip: { max: 32, normalize: normalizeIPToken, validate: validIPToken, placeholder: '输入 IP 或 CIDR，回车添加' },
+  upstream: { max: 16, normalize: normalizeUpstreamToken, validate: validUpstreamToken, placeholder: '127.0.0.1:8080' }
+};
 const chipFields = {};
 function mountChipField(el, opts) {
   if (!el) return null;
   opts = opts || {};
-  const max = opts.max || 32;
-  let values = (opts.values || []).map(normalizeIPToken).filter(Boolean);
+  const kind = CHIP_KINDS[opts.kind || 'ip'] || CHIP_KINDS.ip;
+  const max = opts.max || kind.max;
+  const normalize = kind.normalize;
+  const validate = kind.validate;
+  const placeholder = opts.placeholder || kind.placeholder;
+  let values = (opts.values || []).map(normalize).filter(Boolean);
   const dedupe = () => {
     const seen = new Set();
     values = values.filter(v => { const k = v.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
@@ -617,7 +678,7 @@ function mountChipField(el, opts) {
     box.querySelectorAll('.chip').forEach(n => n.remove());
     values.forEach((v, i) => {
       const chip = document.createElement('span');
-      chip.className = 'chip' + (validIPToken(v) ? '' : ' invalid');
+      chip.className = 'chip' + (validate(v) ? '' : ' invalid');
       const txt = document.createElement('span'); txt.textContent = v; txt.title = v;
       const x = document.createElement('button');
       x.type = 'button'; x.className = 'chip-x'; x.textContent = '×';
@@ -625,8 +686,8 @@ function mountChipField(el, opts) {
       x.addEventListener('click', e => { e.stopPropagation(); values.splice(i, 1); error = ''; render(); emit(); });
       chip.appendChild(txt); chip.appendChild(x); box.insertBefore(chip, input);
     });
-    input.placeholder = t(values.length ? '继续添加…' : (opts.placeholder || '输入 IP 或 CIDR，回车添加'));
-    const invalid = values.filter(v => !validIPToken(v));
+    input.placeholder = t(values.length ? '继续添加…' : placeholder);
+    const invalid = values.filter(v => !validate(v));
     let msg;
     if (error) msg = `<span class="err">${esc(error)}</span>`;
     else if (invalid.length) msg = `<span class="err">${esc(t('格式不正确：'))}${esc(invalid.join('、'))}</span>`;
@@ -634,7 +695,7 @@ function mountChipField(el, opts) {
     hint.innerHTML = msg;
   }
   function addTokens(rawText) {
-    const toks = String(rawText || '').split(/[\s,，;；]+/).map(normalizeIPToken).filter(Boolean);
+    const toks = String(rawText || '').split(/[\s,，;；]+/).map(normalize).filter(Boolean);
     if (!toks.length) return;
     const seen = new Set(values.map(v => v.toLowerCase()));
     error = '';
@@ -667,7 +728,9 @@ function mountChipField(el, opts) {
   box.addEventListener('click', () => input.focus());
   const api = {
     get: () => values.slice(),
-    set(arr) { values = (arr || []).map(normalizeIPToken).filter(Boolean); dedupe(); error = ''; input.value = ''; render(); },
+    invalid: () => values.filter(v => !validate(v)),
+    commit,
+    set(arr) { values = (arr || []).map(normalize).filter(Boolean); dedupe(); error = ''; input.value = ''; render(); },
     rerender: render,
     focus: () => input.focus()
   };
@@ -682,6 +745,24 @@ function bindChipField(id, opts) {
 }
 function setChipValues(id, arr) { const c = chipFields[id]; if (c) c.set(arr || []); }
 function getChipValues(id) { const c = chipFields[id]; return c ? c.get() : []; }
+const CHIP_FIELD_LABELS = {
+  fUpstreams: '上游地址', fIPAllow: 'IP 白名单', fIPDeny: 'IP 黑名单',
+  abUpstreams: '上游地址', abIPAllow: 'IP 白名单', abIPDeny: 'IP 黑名单'
+};
+// 提交前先收尾未回车的输入；存在非法标签时提示并聚焦，阻止保存。
+function checkChipFields(ids) {
+  for (const id of ids) {
+    const c = chipFields[id]; if (!c) continue;
+    if (c.commit) c.commit();
+    const bad = c.invalid();
+    if (bad.length) {
+      toast(t('{label}格式不正确：', { label: t(CHIP_FIELD_LABELS[id] || id) }) + bad.join('、'), true);
+      c.focus();
+      return false;
+    }
+  }
+  return true;
+}
 
 /* ================= HTTPS / TLS 常用设置 ================= */
 let tlsModeTouched = false;
@@ -748,8 +829,10 @@ function syncBasicTLS() {
     hint.className = 'help' + (msg && on && mode === 'auto' ? ' tls-ip-warn' : '');
   }
 }
-['fIPAllow', 'fIPDeny'].forEach(id => bindChipField(id, { placeholder: id === 'fIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'fIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => previewSite() }));
-['abIPAllow', 'abIPDeny'].forEach(id => bindChipField(id, { compact: true, placeholder: id === 'abIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'abIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => previewBasicTier() }));
+['fIPAllow', 'fIPDeny'].forEach(id => bindChipField(id, { kind: 'ip', placeholder: id === 'fIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'fIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => previewSite() }));
+['abIPAllow', 'abIPDeny'].forEach(id => bindChipField(id, { kind: 'ip', compact: true, placeholder: id === 'abIPAllow' ? '192.168.3.0/24' : '203.0.113.10', label: t(id === 'abIPAllow' ? 'IP 白名单' : 'IP 黑名单'), onChange: () => previewBasicTier() }));
+bindChipField('fUpstreams', { kind: 'upstream', placeholder: '127.0.0.1:8080', label: t('上游地址'), onChange: () => previewSite() });
+bindChipField('abUpstreams', { kind: 'upstream', placeholder: '127.0.0.1:8080', label: t('上游地址'), onChange: () => previewBasicTier() });
 
 /* ================= Sites ================= */
 function siteKind(s) {
@@ -946,7 +1029,7 @@ function syncPolicySelect(el, policy) {
   el.value = policy;
 }
 function formBaseSite() {
-  const ups = document.getElementById('fUpstreams').value.trim().split(/\s+/).filter(Boolean);
+  const ups = getChipValues('fUpstreams');
   return {
     domain: document.getElementById('fDomain').value.trim(), upstreams: ups,
     lb_policy: document.getElementById('fPolicy').value, health_uri: document.getElementById('fHealth').value.trim(),
@@ -976,7 +1059,7 @@ function openSiteForm(site) {
     SITE_BASE_KEYS.forEach(k => delete editingExtras[k]);
     document.getElementById('siteFormTitle').textContent = t('编辑') + ' · ' + site.domain;
     document.getElementById('fDomain').value = site.domain || '';
-    document.getElementById('fUpstreams').value = (site.upstreams || []).join(' ');
+    setChipValues('fUpstreams', site.upstreams || []);
     syncPolicySelect(document.getElementById('fPolicy'), site.lb_policy || '');
     document.getElementById('fHealth').value = site.health_uri || '';
     document.getElementById('fHealthIntv').value = site.health_interval || '';
@@ -994,8 +1077,8 @@ function openSiteForm(site) {
   } else {
     editingSite = null; editingExtras = {};
     document.getElementById('siteFormTitle').textContent = t('新增站点');
-    ['fDomain', 'fUpstreams', 'fPolicy', 'fHealth', 'fHealthIntv', 'fACMEEmail', 'fTLSCert', 'fTLSKey'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-    setChipValues('fIPAllow', []); setChipValues('fIPDeny', []);
+    ['fDomain', 'fPolicy', 'fHealth', 'fHealthIntv', 'fACMEEmail', 'fTLSCert', 'fTLSKey'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    setChipValues('fUpstreams', []); setChipValues('fIPAllow', []); setChipValues('fIPDeny', []);
     document.getElementById('fHTTPS').checked = true;
     document.getElementById('fCompress').checked = true;
     document.getElementById('fHSTS').checked = false;
@@ -1012,7 +1095,7 @@ function openSiteForm(site) {
 }
 function closeSiteForm() { document.getElementById('siteForm').hidden = true; editingSite = null; editingExtras = {}; }
 document.getElementById('fDomain').addEventListener('input', onSiteDomainInput);
-['fUpstreams', 'fHealth', 'fHealthIntv', 'fACMEEmail', 'fTLSCert', 'fTLSKey'].forEach(id => {
+['fHealth', 'fHealthIntv', 'fACMEEmail', 'fTLSCert', 'fTLSKey'].forEach(id => {
   const el = document.getElementById(id); if (el) el.addEventListener('input', previewSite);
 });
 document.getElementById('fPolicy').addEventListener('input', () => { renderPolicyHelp(); previewSite(); });
@@ -1052,6 +1135,7 @@ function editSite(enc) {
   openSiteForm(s);
 }
 async function saveSite() {
+  if (!checkChipFields(['fUpstreams', 'fIPAllow', 'fIPDeny'])) return;
   const s = formSite();
   if (!s.domain) { toast(lang === 'en' ? 'Domain required' : '请填写域名', true); return }
   if (editingSite && editingSite.domain && editingSite.domain.toLowerCase() !== s.domain.toLowerCase()) {
@@ -1443,7 +1527,7 @@ function loadBasicTier() {
   if (save) save.disabled = false;
   advBasicObj = clone(s);
   document.getElementById('abDomain').value = s.domain || '';
-  document.getElementById('abUpstreams').value = (s.upstreams || []).join(' ');
+  setChipValues('abUpstreams', s.upstreams || []);
   syncPolicySelect(document.getElementById('abPolicy'), s.lb_policy || '');
   document.getElementById('abHealth').value = s.health_uri || '';
   document.getElementById('abHealthIntv').value = s.health_interval || '';
@@ -1463,7 +1547,7 @@ function loadBasicTier() {
 function basicTierObject() {
   const o = clone(advBasicObj || {});
   o.domain = document.getElementById('abDomain').value.trim();
-  o.upstreams = document.getElementById('abUpstreams').value.trim().split(/\s+/).filter(Boolean);
+  o.upstreams = getChipValues('abUpstreams');
   o.lb_policy = document.getElementById('abPolicy').value;
   o.health_uri = document.getElementById('abHealth').value.trim();
   o.health_interval = document.getElementById('abHealthIntv').value.trim();
@@ -1488,7 +1572,7 @@ function previewBasicTier() {
   clearTimeout(basicTimer);
   basicTimer = setTimeout(() => previewSingleSite(basicTierObject(), document.getElementById('advBasicCaddy'), document.getElementById('advBasicJSON'), document.getElementById('advBasicStatus')), 260);
 }
-['abDomain', 'abUpstreams', 'abPolicy', 'abHealth', 'abHealthIntv'].forEach(id => {
+['abDomain', 'abPolicy', 'abHealth', 'abHealthIntv'].forEach(id => {
   const el = document.getElementById(id); if (el) { el.addEventListener('input', () => { if (id === 'abDomain') syncBasicTLS(); previewBasicTier(); }); el.addEventListener('change', previewBasicTier); }
 });
 ['abHTTPS', 'abCompress', 'abHSTS', 'abTLSMode', 'abTLSMin', 'abACMEEmail', 'abTLSCert', 'abTLSKey'].forEach(id => {
@@ -1497,6 +1581,7 @@ function previewBasicTier() {
   el.addEventListener(ev, () => { syncBasicTLS(); previewBasicTier(); });
 });
 async function saveBasicTier() {
+  if (!checkChipFields(['abUpstreams', 'abIPAllow', 'abIPDeny'])) return;
   try {
     const payload = basicTierObject();
     await api('/api/sites', 'POST', payload);

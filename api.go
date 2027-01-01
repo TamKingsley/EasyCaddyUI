@@ -342,13 +342,7 @@ func normalizeSite(site *Site) {
 	site.TLSMinVersion = strings.TrimSpace(site.TLSMinVersion)
 	site.LogRollAt = strings.TrimSpace(site.LogRollAt)
 	site.LogKeepFor = strings.TrimSpace(site.LogKeepFor)
-	var ups []string
-	for _, u := range site.Upstreams {
-		for _, f := range strings.Fields(u) {
-			ups = append(ups, f)
-		}
-	}
-	site.Upstreams = ups
+	site.Upstreams = cleanItems(site.Upstreams)
 	site.HeaderUp = cleanLines(site.HeaderUp)
 	site.HeaderDown = cleanLines(site.HeaderDown)
 	site.Header = cleanLines(site.Header)

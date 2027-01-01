@@ -150,7 +150,7 @@
                   <div class="section-title" data-i18n="基础与上游">基础与上游</div>
                   <div class="grid-2 tight">
                     <div class="field"><label for="fDomain" data-i18n="域名或 IP">域名或 IP</label><input class="input mono" id="fDomain" placeholder="app.example.com / 192.168.1.10"><div class="help" data-i18n="支持域名、泛域名、localhost、IPv4、IPv6 及可选端口（如 192.168.1.10:8080、[::1]:8080）；禁止空格与引号。">支持域名、泛域名、localhost、IPv4、IPv6 及可选端口（如 192.168.1.10:8080、[::1]:8080）；禁止空格与引号。</div></div>
-                    <div class="field"><label for="fUpstreams" data-i18n="上游地址（多个用空格分隔）">上游地址（多个用空格分隔）</label><input class="input mono" id="fUpstreams" placeholder="127.0.0.1:8080 127.0.0.1:8081"><div class="help" data-i18n="可填 IP:端口 或 主机名:端口；纯静态或整站重定向站点可留空（在高级选项配置）。">可填 IP:端口 或 主机名:端口；纯静态或整站重定向站点可留空（在高级选项配置）。</div></div>
+                    <div class="field"><label data-i18n="上游地址（可填多个）">上游地址（可填多个）</label><div class="chips-field" id="fUpstreams"></div><div class="help" data-i18n="支持 IP:端口 或 主机名:端口（如 127.0.0.1:8080、backend:9000、[::1]:8080），回车或逗号添加、可直接粘贴多个（最多 16 项）；粘贴 http(s):// 完整地址会自动去掉协议与末尾斜杠；纯静态或整站重定向站点可留空。">支持 IP:端口 或 主机名:端口（如 127.0.0.1:8080、backend:9000、[::1]:8080），回车或逗号添加、可直接粘贴多个（最多 16 项）；粘贴 http(s):// 完整地址会自动去掉协议与末尾斜杠；纯静态或整站重定向站点可留空。</div></div>
                   </div>
                   <div class="field"><label for="fPolicy" data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="fPolicy" onchange="renderPolicyHelp()">
                     <option value="" data-i18n="default · Caddy 默认（随机）">default · Caddy 默认（随机）</option>
@@ -344,7 +344,7 @@
               <div class="grid-2" id="advBasicBody">
                 <div>
                   <div class="field"><label data-i18n="域名">域名</label><input class="input mono" id="abDomain"></div>
-                  <div class="field"><label data-i18n="上游地址（多个用空格分隔）">上游地址（多个用空格分隔）</label><input class="input mono" id="abUpstreams"></div>
+                  <div class="field"><label data-i18n="上游地址（可填多个）">上游地址（可填多个）</label><div class="chips-field" id="abUpstreams"></div><div class="help" data-i18n="支持 IP:端口 或 主机名:端口（如 127.0.0.1:8080、backend:9000、[::1]:8080），回车或逗号添加、可直接粘贴多个（最多 16 项）；粘贴 http(s):// 完整地址会自动去掉协议与末尾斜杠；纯静态或整站重定向站点可留空。">支持 IP:端口 或 主机名:端口（如 127.0.0.1:8080、backend:9000、[::1]:8080），回车或逗号添加、可直接粘贴多个（最多 16 项）；粘贴 http(s):// 完整地址会自动去掉协议与末尾斜杠；纯静态或整站重定向站点可留空。</div></div>
                   <div class="field"><label data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="abPolicy"><option value="">default</option><option value="round_robin">round_robin</option><option value="least_conn">least_conn</option><option value="ip_hash">ip_hash</option><option value="first">first</option></select></div>
                   <div class="grid-2 tight">
                     <div class="field"><label data-i18n="健康检查路径（可选）">健康检查路径（可选）</label><input class="input mono" id="abHealth" placeholder="/healthz"></div>
