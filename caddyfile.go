@@ -69,6 +69,12 @@ func ValidateSite(s Site) error {
 	}
 	hasStatic := strings.TrimSpace(s.StaticRoot) != ""
 	hasRedir := strings.TrimSpace(s.RedirTo) != ""
+	if hasStatic && hasRedir {
+		return fmt.Errorf("静态托管与整站重定向不能同时启用，请只保留一种站点模式")
+	}
+	if (hasStatic || hasRedir) && len(s.Upstreams) > 0 {
+		return fmt.Errorf("静态托管或整站重定向站点不能同时填写上游地址，请清空上游后再保存")
+	}
 	if !hasStatic && !hasRedir {
 		if len(s.Upstreams) == 0 || len(s.Upstreams) > 16 {
 			return fmt.Errorf("上游地址数量需在 1~16 之间（静态托管或整站重定向站点可留空）")
@@ -467,7 +473,7 @@ func writeLogBlock(b *strings.Builder, s Site, accessLog string) {
 	}
 	b.WriteString("        }\n")
 	if s.LogIPMask {
-		b.WriteString("        format filter {\n            wrap json\n            fields {\n                request>remote_ip ip_mask 16 32\n            }\n        }\n    }\n")
+		b.WriteString("        format filter {\n            wrap json\n            fields {\n                request>remote_ip ip_mask 16 32\n                request>client_ip ip_mask 16 32\n            }\n        }\n    }\n")
 	} else {
 		b.WriteString("        format json\n    }\n")
 	}

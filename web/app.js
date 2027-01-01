@@ -3,7 +3,7 @@ let lang = 'zh', csrf = '', sites = [], status = null, settings = null;
 let overviewRange = '24h', statsRange = '24h', statsCache = {}, logsCache = [];
 let certsData = null, refData = [], state = null, activePage = 'overview', logTab = 'access';
 let editingSite = null, editingExtras = {}, followTimer = null, previewTimer = null, checkTimer = null;
-let advBasicObj = null, advOptObj = null;
+let advBasicObj = null, advOptObj = null, advCleared = {};
 let bundledCaddy = false, aboutCaddyVer = '', aboutUnlocked = false, aboutClicks = 0, aboutClickAt = 0;
 
 const EN = {
@@ -280,7 +280,7 @@ function tf(key, vars) {
   return v;
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function clone(o) { return JSON.parse(JSON.stringify(o ?? {})); }
+function clone(o) { if (o === undefined || o === null) return o; return JSON.parse(JSON.stringify(o)); }
 function fmtErr(e) { return e && e.message ? e.message : String(e); }
 function fmtTime(s) {
   const d = new Date(s);
@@ -1504,6 +1504,17 @@ const ADV_GROUPS = [
 const ADV_ITEMS = ADV_GROUPS.flatMap(g => g.items);
 function advEnabled(item, s) { return !!item.enabled(s); }
 function advFieldValue(s, k) { const v = s[k]; return v === undefined || v === null ? '' : v; }
+function advFieldDefault(f) {
+  if (f.type === 'lines') return f.def ? [f.def] : [];
+  if (f.type === 'list') return f.def ? String(f.def).split(/\s+/) : [];
+  if (f.type === 'bool') return !!f.def;
+  if (f.type === 'number') return Number(f.def || 0);
+  if (f.type === 'select') {
+    const numeric = Array.isArray(f.opts) && f.opts.length && typeof f.opts[0] === 'number';
+    return numeric ? Number(f.def || 0) : String(f.def ?? '');
+  }
+  return f.def || '';
+}
 function renderOptionTier() {
   const box = document.getElementById('advOptions'); if (!box) return;
   const s = advOptObj || {};
@@ -1566,24 +1577,43 @@ function renderOptionTier() {
   box.querySelectorAll('[data-adv-toggle]').forEach(el => el.addEventListener('change', () => {
     const item = ADV_ITEMS[Number(el.dataset.advToggle)];
     const on = el.checked;
+    // 站点模式互斥：重定向 / 静态托管 / 反向代理三选一，开启时清掉冲突字段，
+    // 关闭时尽量还原开启前的值；清除的内容保存在 advCleared 中避免无法恢复。
+    const clearKeys = item.id === 'redir' ? ['static_root', 'upstreams']
+      : item.id === 'static' ? ['redir_to', 'redir_code', 'upstreams'] : [];
+    if (on && clearKeys.length) {
+      advCleared[item.id] = {};
+      clearKeys.forEach(k => {
+        advCleared[item.id][k] = clone(advOptObj[k]);
+        advOptObj[k] = k === 'upstreams' ? [] : (k === 'redir_code' ? 0 : '');
+      });
+    }
     item.fields.forEach(f => {
       if (on) {
         const cur = advFieldValue(advOptObj, f.k);
         const empty = cur === '' || cur === 0 || cur === false || (Array.isArray(cur) && cur.length === 0 && f.type !== 'string');
         if (empty) {
-          if (f.type === 'lines') advOptObj[f.k] = f.def ? [f.def] : [];
-          else if (f.type === 'list') advOptObj[f.k] = f.def ? String(f.def).split(/\s+/) : [];
-          else if (f.type === 'number') advOptObj[f.k] = Number(f.def || 0);
-          else if (f.type === 'bool') advOptObj[f.k] = !!f.def;
-          else advOptObj[f.k] = f.def || '';
+          advOptObj[f.k] = advFieldDefault(f);
         }
       } else {
         if (f.type === 'lines' || f.type === 'list') advOptObj[f.k] = [];
         else if (f.type === 'number') advOptObj[f.k] = 0;
+        else if (f.type === 'select') advOptObj[f.k] = advFieldDefault(f);
         else if (f.type === 'bool') advOptObj[f.k] = false;
         else advOptObj[f.k] = '';
       }
     });
+    if (!on && clearKeys.length && advCleared[item.id]) {
+      const saved = advCleared[item.id];
+      Object.keys(saved).forEach(k => {
+        const val = saved[k];
+        if (val === undefined || val === null || (typeof val === 'object' && !Array.isArray(val))) return;
+        const cur = advOptObj[k];
+        const isEmpty = cur === undefined || cur === null || cur === '' || cur === 0 || cur === false || (Array.isArray(cur) && cur.length === 0);
+        if (isEmpty) advOptObj[k] = clone(val);
+      });
+      delete advCleared[item.id];
+    }
     renderOptionTier(); previewOptionsTier();
   }));
   box.querySelectorAll('[data-adv-k]').forEach(el => {
@@ -1623,7 +1653,7 @@ function loadOptionsTier() {
   if (empty) empty.hidden = true;
   if (save) save.disabled = false;
   if (cmp) cmp.hidden = false;
-  advOptObj = clone(s);
+  advOptObj = clone(s); advCleared = {};
   renderOptionTier(); previewOptionsTier();
 }
 let optTimer = null;

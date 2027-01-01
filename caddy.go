@@ -859,7 +859,7 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 		return nil, err
 	}
 	out := []Site{}
-	hasStatic := map[string]bool{}
+	seen := map[string]bool{}
 	var walk func(routes []caddyRouteConfig, domain string, listen []string, flags routeFlags, skip map[string]bool)
 	walk = func(routes []caddyRouteConfig, domain string, listen []string, flags routeFlags, skip map[string]bool) {
 		for _, route := range routes {
@@ -875,15 +875,27 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 				}
 			}
 			addr := siteAddressWithPort(d, listen)
+			// 同一站点可能同时出现多个处理器（如重定向 + 反向代理、静态 + 代理），
+			// 按 域名+协议 去重，每个站点只保留第一条记录；HTTP/HTTPS 同域名站点互不覆盖。
+			seenKey := func(addr string) string {
+				host := addr
+				if h, _, _, ok := splitSiteDomain(addr); ok && h != "" {
+					host = h
+				}
+				return strings.ToLower(addr) + "|" + strconv.FormatBool(!siteHTTPSDisabled(host, listen, skip))
+			}
 			for _, h := range route.Handle {
 				switch h.Handler {
 				case "reverse_proxy":
-					if d == "" {
+					key := seenKey(addr)
+					if d == "" || seen[key] {
 						continue
 					}
+					seen[key] = true
 					out = append(out, siteFromProxy(addr, h, listen, local, skip))
 				case "file_server":
-					if d == "" || hasStatic[strings.ToLower(addr)] {
+					key := seenKey(addr)
+					if d == "" || seen[key] {
 						continue
 					}
 					root := h.Root
@@ -893,7 +905,7 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 					if root == "" {
 						continue
 					}
-					hasStatic[strings.ToLower(addr)] = true
+					seen[key] = true
 					s := Site{Domain: addr, StaticRoot: root, HTTPS: true, Compress: local.compress}
 					if siteHTTPSDisabled(d, listen, skip) {
 						s.HTTPS = false
@@ -917,6 +929,11 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 					if target == "" {
 						continue
 					}
+					key := seenKey(addr)
+					if seen[key] {
+						continue
+					}
+					seen[key] = true
 					s := Site{Domain: addr, RedirTo: target, RedirCode: h.StatusCode, HTTPS: true, Compress: local.compress}
 					if siteHTTPSDisabled(d, listen, skip) {
 						s.HTTPS = false

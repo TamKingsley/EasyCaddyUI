@@ -349,6 +349,26 @@ func (s *Server) prepareSite(site *Site) error {
 	return ValidateSite(*site)
 }
 
+// applySiteChange 按域名大小写不敏感替换站点（同时清理历史遗留的同名重复项），不存在则追加。
+func applySiteChange(sites []Site, site Site) ([]Site, bool) {
+	replaced := false
+	next := make([]Site, 0, len(sites)+1)
+	for _, existing := range sites {
+		if strings.EqualFold(existing.Domain, site.Domain) {
+			if !replaced {
+				next = append(next, site)
+				replaced = true
+			}
+			continue
+		}
+		next = append(next, existing)
+	}
+	if !replaced {
+		next = append(next, site)
+	}
+	return next, replaced
+}
+
 func (s *Server) handleAddSite(w http.ResponseWriter, r *http.Request) {
 	var site Site
 	if err := decodeBody(r, &site); err != nil {
@@ -364,17 +384,7 @@ func (s *Server) handleAddSite(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	replaced := false
-	for i := range sites {
-		if strings.EqualFold(sites[i].Domain, site.Domain) {
-			sites[i] = site
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
-		sites = append(sites, site)
-	}
+	sites, replaced := applySiteChange(sites, site)
 	src, err := GenerateCaddyfileWithOptions(sites, s.app.cfg.DataDir, s.globalOptions())
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
