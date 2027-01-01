@@ -91,9 +91,9 @@ func TestApplySiteChangeReplaceAll(t *testing.T) {
 		{Domain: "A.EXAMPLE.COM", Upstreams: []string{"127.0.0.1:8081"}},
 		{Domain: "b.example.com", Upstreams: []string{"127.0.0.1:8082"}},
 	}
-	next, replaced := applySiteChange(sites, Site{Domain: "a.example.com", Upstreams: []string{"127.0.0.1:9090"}})
-	if !replaced {
-		t.Fatal("expected replaced=true")
+	next, renamed, err := applySiteChange(sites, Site{Domain: "a.example.com", Upstreams: []string{"127.0.0.1:9090"}}, "")
+	if err != nil || renamed {
+		t.Fatalf("replace: renamed=%v err=%v", renamed, err)
 	}
 	if len(next) != 2 {
 		t.Fatalf("duplicates should collapse, got %+v", next)

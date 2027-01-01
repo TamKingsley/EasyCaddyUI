@@ -1054,6 +1054,9 @@ function editSite(enc) {
 async function saveSite() {
   const s = formSite();
   if (!s.domain) { toast(lang === 'en' ? 'Domain required' : '请填写域名', true); return }
+  if (editingSite && editingSite.domain && editingSite.domain.toLowerCase() !== s.domain.toLowerCase()) {
+    s.original_domain = editingSite.domain;
+  }
   try {
     const r = await api('/api/sites', 'POST', s);
     sites = r.sites || sites;
@@ -1472,6 +1475,8 @@ function basicTierObject() {
   o.tls_mode = document.getElementById('abTLSMode').value || 'auto';
   o.tls_min_version = document.getElementById('abTLSMin').value;
   o.acme_email = document.getElementById('abACMEEmail').value.trim();
+  const orig = advBasicObj && advBasicObj.domain ? String(advBasicObj.domain) : '';
+  if (orig && orig.toLowerCase() !== o.domain.toLowerCase()) o.original_domain = orig;
   o.tls_cert_file = document.getElementById('abTLSCert').value.trim();
   o.tls_key_file = document.getElementById('abTLSKey').value.trim();
   // 原站点使用回读得到的 cookie 策略且用户在表单选择了 default 时，同步移除粘性 Cookie
@@ -1492,8 +1497,14 @@ function previewBasicTier() {
   el.addEventListener(ev, () => { syncBasicTLS(); previewBasicTier(); });
 });
 async function saveBasicTier() {
-  try { await api('/api/sites', 'POST', basicTierObject()); advBasicObj = null; await refreshSites(); refreshStatus(); refreshHealth(); previewBasicTier(); toast(t('保存并生效') + ' ✓'); }
-  catch (e) { toast(fmtErr(e), true) }
+  try {
+    const payload = basicTierObject();
+    await api('/api/sites', 'POST', payload);
+    advBasicObj = null; await refreshSites(); refreshStatus(); refreshHealth();
+    const sel = document.getElementById('advBasicSite');
+    if (sel && payload.domain) sel.value = payload.domain;
+    loadBasicTier(); toast(t('保存并生效') + ' ✓');
+  } catch (e) { toast(fmtErr(e), true) }
 }
 /* --- Tier 2: 18 options --- */
 const ADV_GROUPS = [
@@ -1769,7 +1780,7 @@ async function saveAdvanced() {
 async function loadSettingsPage() {
   try {
     const s = await api('/api/settings');
-    state = s; renderSettings(s);
+    state = s; settings = s; renderSettings(s);
   } catch (e) { toast(fmtErr(e), true) }
 }
 function renderSettings(s) {

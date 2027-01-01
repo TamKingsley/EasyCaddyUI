@@ -377,8 +377,42 @@ func (s *Server) prepareSite(site *Site) error {
 	return ValidateSite(*site)
 }
 
-// applySiteChange 按域名大小写不敏感替换站点（同时清理历史遗留的同名重复项），不存在则追加。
-func applySiteChange(sites []Site, site Site) ([]Site, bool) {
+// applySiteChange 将保存操作应用到站点列表：
+// 传入 original_domain 且与目标域名不同视为「重命名」，需保证旧域名被替换且新域名不冲突；
+// 否则按域名大小写不敏感替换（同时清理历史遗留的同名重复项），不存在则追加。
+func applySiteChange(sites []Site, site Site, originalDomain string) ([]Site, bool, error) {
+	originalDomain = strings.TrimSpace(originalDomain)
+	rename := originalDomain != "" && !strings.EqualFold(originalDomain, site.Domain)
+	if rename {
+		oldIdx := -1
+		for i := range sites {
+			if strings.EqualFold(sites[i].Domain, originalDomain) {
+				oldIdx = i
+				break
+			}
+		}
+		if oldIdx < 0 {
+			return nil, false, fmt.Errorf("原站点 %s 不存在，可能已被删除，请刷新后重试", originalDomain)
+		}
+		for _, existing := range sites {
+			if strings.EqualFold(existing.Domain, site.Domain) && !strings.EqualFold(existing.Domain, originalDomain) {
+				return nil, false, fmt.Errorf("目标域名已存在站点：%s", site.Domain)
+			}
+		}
+		out := make([]Site, 0, len(sites))
+		replaced := false
+		for _, existing := range sites {
+			if strings.EqualFold(existing.Domain, originalDomain) {
+				if !replaced {
+					out = append(out, site)
+					replaced = true
+				}
+				continue
+			}
+			out = append(out, existing)
+		}
+		return out, true, nil
+	}
 	replaced := false
 	next := make([]Site, 0, len(sites)+1)
 	for _, existing := range sites {
@@ -394,15 +428,19 @@ func applySiteChange(sites []Site, site Site) ([]Site, bool) {
 	if !replaced {
 		next = append(next, site)
 	}
-	return next, replaced
+	return next, false, nil
 }
 
 func (s *Server) handleAddSite(w http.ResponseWriter, r *http.Request) {
-	var site Site
-	if err := decodeBody(r, &site); err != nil {
+	var body struct {
+		Site
+		OriginalDomain string `json:"original_domain"`
+	}
+	if err := decodeBody(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求格式错误"})
 		return
 	}
+	site := body.Site
 	if err := s.prepareSite(&site); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -412,14 +450,29 @@ func (s *Server) handleAddSite(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	sites, replaced := applySiteChange(sites, site)
+	replaced := false
+	for _, existing := range sites {
+		if strings.EqualFold(existing.Domain, site.Domain) {
+			replaced = true
+			break
+		}
+	}
+	originalDomain := strings.TrimSpace(body.OriginalDomain)
+	renamed := originalDomain != "" && !strings.EqualFold(originalDomain, site.Domain)
+	sites, _, err = applySiteChange(sites, site, originalDomain)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	src, err := GenerateCaddyfileWithOptions(sites, s.app.cfg.DataDir, s.globalOptions())
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	note := "新增站点 " + site.Domain
-	if replaced {
+	if renamed {
+		note = "重命名站点 " + originalDomain + " → " + site.Domain
+	} else if replaced {
 		note = "更新站点 " + site.Domain
 	}
 	if err := s.applyCaddyfile(src, note, "form", "caddyfile"); err != nil {
@@ -427,7 +480,7 @@ func (s *Server) handleAddSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeMirrorSites(sites)
-	s.app.store.AppendAudit("INFO", "site saved", map[string]any{"domain": site.Domain, "upstreams": site.Upstreams})
+	s.app.store.AppendAudit("INFO", "site saved", map[string]any{"domain": site.Domain, "original_domain": originalDomain, "renamed": renamed, "upstreams": site.Upstreams})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sites": sites})
 }
 
