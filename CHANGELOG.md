@@ -2,6 +2,18 @@
 
 All notable changes to this project / 本项目所有重要变更。
 
+## Unreleased
+
+### Fixed / 修复
+- **配置解析与站点模型**：注释开头的 Caddyfile 不再被误判为空配置；站点模式（静态 / 重定向 / 反代）严格互斥并按「域名 + 协议」去重；保存高级源码时不再用旧镜像复活已删字段，快照携带站点模型并据此回滚，JSON 写入与回滚后清理过期 Caddyfile 缓存；`/api/config` 优先读取实时配置。
+- **负载均衡策略闭环**：移除无法配置权重的 `weighted_round_robin` 选项，补齐 WRR 权重、`header` / `query`（`field` / `key`）与默认 cookie 名 `lb` 的双向读写；关闭粘性会话时清理裸 `lb_policy`；表单保留外部策略并支持清回 `default`。
+- **运行控制**：强杀兜底确认退出后 `Stop` 返回成功；多 server 配置下站点输出按「小写域名 + 协议」稳定排序（HTTPS 优先）。
+- **面板访问保护**：新增 `--allowed-hosts` / `EASYCADDYUI_ALLOWED_HOSTS`；回环监听仍只放行本机与白名单，非回环监听放行局域网 / 域名 Host，状态变更请求强制同源 Origin。
+- **日志与统计**：日志脱敏补充覆盖 `client_ip`；访问日志级别按状态码映射（4xx→WARN、5xx→ERROR）；读取全部轮转日志（含 `.gz`）并复用缓存；P95 改用最近秩法。
+- **证书**：证书匹配与导出忽略站点域名端口并支持泛域名，导出文件名清理 Windows 非法字符。
+- **前端状态与重命名**：设置页加载正确写入全局 `settings`；站点表单与高级基础表单携带 `original_domain` 完成重命名并校验冲突。
+- **测试**：新增 9 组回归测试（`pr1`~`pr9` 对应测试文件），并补充真实 Caddy `adapt` 对 ACL / `basic_auth` / 负载均衡参数的往返校验。
+
 ## v0.1.0
 
 ### Added / 新增
