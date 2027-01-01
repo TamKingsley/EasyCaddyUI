@@ -195,6 +195,19 @@ func (s *Server) handleGetSites(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sites)
 }
 
+// isCommentOnlyCaddyfile 判断内容是否只有空行和 # 注释（不含任何站点或指令）。
+// 只有这种情况才可以安全地等价为空配置；以 # 注释开头但后面有站点块的正常配置不能当作空配置。
+func isCommentOnlyCaddyfile(src string) bool {
+	for _, line := range strings.Split(src, "\n") {
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
 // applyCaddyfile 是唯一的写入通道：快照 → /adapt 预检 → /load 热加载。
 func (s *Server) applyCaddyfile(src, snapNote, source, format string) error {
 	if !s.app.caddy.admin.Reachable() {
@@ -213,7 +226,7 @@ func (s *Server) applyCaddyfile(src, snapNote, source, format string) error {
 	var target json.RawMessage
 	isJSON := strings.HasPrefix(trimmed, "{") && json.Valid([]byte(trimmed))
 	switch {
-	case trimmed == "" || strings.HasPrefix(trimmed, "#"):
+	case trimmed == "" || isCommentOnlyCaddyfile(src):
 		target = json.RawMessage(`{}`)
 	case isJSON:
 		target = json.RawMessage(trimmed)
@@ -518,7 +531,7 @@ func (s *Server) handleCheckConfig(w http.ResponseWriter, r *http.Request) {
 	trimmed := strings.TrimSpace(body.Content)
 	resp := CheckResponse{Syntax: CheckCaddyfileSyntax(body.Content)}
 	resp.OK = resp.Syntax.OK
-	if trimmed != "" && !strings.HasPrefix(trimmed, "#") && s.app.caddy.admin.Reachable() {
+	if trimmed != "" && s.app.caddy.admin.Reachable() {
 		if strings.HasPrefix(trimmed, "{") && resp.Syntax.Format == "json" {
 			resp.AdaptChecked = true
 			resp.AdaptOK = json.Valid([]byte(trimmed))

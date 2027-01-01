@@ -14,6 +14,7 @@ const EN = {
   "退出登录": "Sign out", "退出程序": "Quit app",
   "确认退出 EasyCaddyUI？将同时停止由面板启动的 Caddy。": "Quit EasyCaddyUI? Panel-managed Caddy will also be stopped.",
   "确认退出 EasyCaddyUI？（Caddy 将继续运行）": "Quit EasyCaddyUI? Caddy will keep running.",
+  "当前内容为空或仅有注释，保存将清空所有站点，确认继续？": "The editor is empty or only contains comments. Saving will clear all sites. Continue?",
   "已退出，可关闭此窗口": "Exited. You can close this window.",
   "站点与反向代理热加载": "Hot-reload sites & reverse proxy",
   "多节点负载均衡与健康检查": "Multi-upstream load balancing & health checks",
@@ -1684,10 +1685,17 @@ async function runCheck() {
     setCheckStatus(txt, cls);
   } catch (e) { setCheckStatus(fmtErr(e), 'tag-red'); }
 }
+function isCommentOnlyCaddyfile(src) {
+  return !String(src || '').split(/\r?\n/).some(line => { const t = line.trim(); return t && !t.startsWith('#'); });
+}
 async function saveAdvanced() {
   const content = document.getElementById('advEditor').value;
+  const tval = content.trim();
+  const clearsAll = isCommentOnlyCaddyfile(content) || tval === '{}' || tval === '{\n}' || /^\{\s*"apps"\s*:\s*\{\s*\}\s*\}$/.test(tval);
+  if (clearsAll && !confirm(t('当前内容为空或仅有注释，保存将清空所有站点，确认继续？'))) return;
   try {
-    await api('/api/config', 'POST', { content, format: content.trim().startsWith('{') ? 'json' : 'caddyfile' });
+    // 不主动指定 format，由后端按内容判断是 JSON 还是 Caddyfile（避免带全局选项块的 Caddyfile 被误判成 JSON）
+    await api('/api/config', 'POST', { content });
     await refreshSites(); refreshStatus(); refreshHealth(); await loadConfig(); toast(t('保存并生效') + ' ✓');
   } catch (e) { toast(fmtErr(e), true) }
 }
