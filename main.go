@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	uiVersion          = "v0.1.0"
+	uiVersion          = "v0.1.1"
 	bundledCaddyVer    = "v2.11.9"
 	defaultAdminURL    = "http://127.0.0.1:2019"
 	dataDirName        = "data"

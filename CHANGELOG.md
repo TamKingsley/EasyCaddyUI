@@ -2,7 +2,7 @@
 
 All notable changes to this project / 本项目所有重要变更。
 
-## Unreleased
+## v0.1.1
 
 ### Added / 新增
 - **配置导出与导入**：新增 `GET /api/export/caddyfile`、`GET /api/export/bundle`、`POST /api/import/caddyfile`、`POST /api/import/bundle` 与「配置快照」页的导出 / 导入卡片与弹窗。可导出当前生效 Caddyfile 原文，或导出应用配置包（JSON：站点、Caddyfile 与可移植偏好——自动快照、按域名指标、退出保持运行；不包含口令哈希、监听地址等本机敏感项）。导入 Caddyfile 直接走 `/adapt` 预检 → `/load` 热加载并同步站点镜像；导入应用配置包逐个校验站点、生成 Caddyfile 后热加载并恢复偏好；均支持选文件或粘贴、导入前确认影响范围、写入前自动快照；新增 `transfer.go` 与 `transfer_test.go`。

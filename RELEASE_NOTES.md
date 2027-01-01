@@ -1,5 +1,31 @@
 # EasyCaddyUI Release Notes / 发布说明
 
+## v0.1.1
+
+### 中文 · 改进与新增能力
+
+v0.1.1 聚焦配置迁移、编辑效率与双语完整度，并集中修复配置一致性、负载均衡、日志统计与证书处理问题，同时加固面板安全。
+
+- **配置导出与导入**：支持导出当前生效的 Caddyfile 原文，或导出应用配置包（站点、Caddyfile 与可移植偏好；不含口令哈希、监听地址等本机敏感项）；支持导入 Caddyfile 或配置包，逐项校验 → `/adapt` 预检 → 自动快照 → `/load` 热加载，迁移或重装无需重新配置。
+- **标签就地编辑与上游标签化**：上游地址改为与 IP 白名单 / 黑名单一致的多值标签输入；所有标签支持点击文字就地修改（回车 / 失焦保存、Esc 取消、清空删除、重复项自动合并），无需删除后重输。
+- **双语补全与首次打开自动语言**：英文模式全面补全——后端错误（含登录限速）、静态检查提示、快照说明、107 条指令速查与动态文案均有英文；未保存语言偏好时按系统 / 浏览器语言自动选择中文或英文，手动切换后记住选择。
+- **站点编辑体验与输入保护**：站点地址自动规范化（去协议 / 末尾斜杠 / 全角符号、统一小写、裸 IPv6 补方括号）；域名 / IP / 端口字段级内联报错并聚焦；数字选项夹取越界值、密码限制 72 字节；`#/sites` 形式的 hash 路由支持刷新保持与前进后退；表单与高级配置离开前提醒未保存更改；危险操作（删除站点 / 回滚快照 / 清空源码）使用确认弹窗并防重复提交；浅色对比度与无障碍属性优化。
+- **安全加固**：新增严格 CSP 与 Permissions-Policy，移除全部内联事件；静态根目录校验拒绝与数据 / Caddy 存储 / 证书路径重叠及磁盘根、主目录；新增 `--allowed-hosts`，状态变更请求强制同源；登录失败按来源 IP 退避限速；HTTPS 下会话 Cookie 带 `Secure`。
+- **配置、负载均衡与运行控制修复**：注释开头的 Caddyfile 不再误判为空配置；站点模式严格互斥、按「域名 + 协议」去重，镜像 / 快照 / 源码缓存保持一致；负载均衡策略与权重 / header / query / cookie 参数双向闭环；强杀兜底与外部 Caddy 实例识别更准确；多 server 下站点输出稳定排序。
+- **日志、统计与证书修复**：日志脱敏补充 `client_ip`；访问日志级别按状态码映射，完整读取轮转日志（含 `.gz`）并复用缓存；P95 改用最近秩法；证书匹配与导出忽略域名端口并支持泛域名，导出文件名清理 Windows 非法字符。
+
+### English · Improvements & New Capabilities
+
+v0.1.1 focuses on configuration portability, editing efficiency and bilingual completeness, plus fixes across configuration consistency, load balancing, logging/stats and certificates, with panel security hardening.
+
+- **Configuration export & import**: export the active Caddyfile as-is, or an application config bundle (sites, Caddyfile and portable preferences; excludes password hashes, listen addresses and other machine-specific data). Import either a Caddyfile or a bundle through per-item validation → `/adapt` preflight → automatic snapshot → `/load` hot reload, so migrations and reinstalls need no reconfiguration.
+- **In-place tag editing & upstream tags**: upstream addresses now use the same multi-value tag input as IP allow / blocklists; every tag can be edited in place by clicking its text (Enter / blur saves, Esc cancels, clearing removes, duplicates merge automatically) instead of delete-and-retype.
+- **Complete bilingual UI & automatic first-run language**: English mode now covers backend errors (including login rate limiting), static check messages, snapshot notes, all 107 directive references and dynamic texts; with no saved preference the UI picks Chinese or English from the system / browser language, and remembers manual choices.
+- **Site editing & input safeguards**: site addresses are normalized automatically (strip scheme / trailing slash / full-width punctuation, lowercase, bracket bare IPv6); inline field-level errors with focus for domains / IPs / ports; numeric options clamp out-of-range values, passwords limited to 72 bytes; `#/sites`-style hash routing survives refresh and supports back/forward; unsaved-change prompts when leaving forms or advanced config; confirmation dialogs and duplicate-submit guards for destructive actions (delete site / roll back snapshot / clear source); improved light-theme contrast and accessibility attributes.
+- **Security hardening**: strict CSP and Permissions-Policy with all inline handlers removed; static root validation rejects overlap with data / Caddy storage / certificate paths as well as filesystem roots and the home directory; new `--allowed-hosts`, same-origin enforcement for state-changing requests; per-IP exponential backoff on failed logins; `Secure` session cookie under HTTPS.
+- **Config, load balancing & runtime fixes**: Caddyfiles starting with comments are no longer treated as empty; site modes are strictly exclusive and deduplicated by domain + scheme with mirrored / snapshot / source-cache consistency; load-balancing policies round-trip weights / header / query / cookie parameters; more reliable force-kill fallback and external Caddy instance detection; deterministic site ordering across multiple servers.
+- **Logging, stats & certificate fixes**: log redaction covers `client_ip`; access log levels map from status codes, rotated logs (including `.gz`) are fully read and cached; P95 uses the nearest-rank method; certificate matching and export ignore domain ports and support wildcards, with Windows-safe export filenames.
+
 ## v0.1.0
 
 ### 中文 · 特色与能力

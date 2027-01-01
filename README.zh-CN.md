@@ -2,11 +2,11 @@
 
 > 可拆卸 Caddy 的现代图形化管理面板 · [English](README.md)
 
-[![version](https://img.shields.io/badge/version-v0.1.0-1f6feb)](https://cnb.cool/TamKingsley/EasyCaddyUI/-/releases/tag/v0.1.0)
+[![version](https://img.shields.io/badge/version-v0.1.1-1f6feb)](https://cnb.cool/TamKingsley/EasyCaddyUI/-/releases/tag/v0.1.1)
 [![Go](https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![Caddy](https://img.shields.io/badge/Caddy-v2.11.9-1F9CFF)](https://github.com/caddyserver/caddy)
 [![license](https://img.shields.io/badge/license-Apache--2.0-2EA44F?logo=apache&logoColor=white)](LICENSE)
-[![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://cnb.cool/TamKingsley/EasyCaddyUI/-/releases/tag/v0.1.0)
+[![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://cnb.cool/TamKingsley/EasyCaddyUI/-/releases/tag/v0.1.1)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-orange)](CONTRIBUTING.md)
 
 | 开源地址 | 链接 |
