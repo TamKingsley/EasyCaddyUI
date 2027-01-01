@@ -992,5 +992,5 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReference(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, DirectiveDocs)
+	writeJSON(w, http.StatusOK, LocalizedDirectiveDocs())
 }

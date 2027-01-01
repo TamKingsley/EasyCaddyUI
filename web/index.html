@@ -77,7 +77,7 @@
       <div class="crumb"><span id="crumbRoot" data-i18n="工作台">工作台</span><b id="crumbTitle" data-i18n="总览">总览</b></div>
       <div class="top-actions">
         <div class="seg" id="langSeg"><button class="on" data-act="lang" data-arg="zh">中</button><button data-act="lang" data-arg="en">EN</button></div>
-        <button class="btn btn-ghost btn-sm icon-only" id="darkBtn" data-act="toggle-dark" title="切换深浅色" aria-label="切换深浅色">
+        <button class="btn btn-ghost btn-sm icon-only" id="darkBtn" data-act="toggle-dark" title="切换深浅色" aria-label="切换深浅色" data-i18n-title="切换深浅色" data-i18n-aria-label="切换深浅色">
           <svg class="ico ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/></svg>
           <svg class="ico ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
         </button>
@@ -316,6 +316,19 @@
           </div>
           <table><thead><tr><th data-i18n="时间">时间</th><th data-i18n="变更说明">变更说明</th><th class="num" data-i18n="站点数">站点数</th><th data-i18n="来源">来源</th><th></th></tr></thead><tbody id="snapRows"></tbody></table>
           <div class="card-body"><div class="help" data-i18n="快照保存在 data/snapshots/，包含完整 Caddy 原生 JSON；回滚前还会自动再备份当前配置。">快照保存在 data/snapshots/，包含完整 Caddy 原生 JSON；回滚前还会自动再备份当前配置。</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title" data-i18n="配置导出与导入">Export & import</div><div class="card-desc" data-i18n="以 Caddyfile 或应用配置包备份，换机 / 重装后一键恢复">Back up as Caddyfile or an app config bundle and restore after moving or reinstalling</div></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ghost btn-sm" data-act="export-caddyfile" data-i18n="导出 Caddyfile">Export Caddyfile</button>
+              <button class="btn btn-ghost btn-sm" data-act="export-bundle" data-i18n="导出应用配置">Export app config</button>
+              <button class="btn btn-primary btn-sm" data-act="open-import" data-arg="caddyfile" data-i18n="导入 Caddyfile">Import Caddyfile</button>
+              <button class="btn btn-primary btn-sm" data-act="open-import" data-arg="bundle" data-i18n="导入应用配置">Import app config</button>
+            </div>
+          </div>
+          <div class="card-body"><div class="help" data-i18n="导出的 Caddyfile 为当前生效配置原文；应用配置包为 JSON，含全部站点、Caddyfile 与可移植偏好（自动快照、按域名指标等）。导入时先校验并确认影响范围，确认后经 /adapt 预检再热加载，写入前仍会自动快照。">The exported Caddyfile is the current active config source; the app config bundle is JSON with all sites, the Caddyfile and portable preferences (auto snapshot, per-host metrics, etc.). Imports are validated, confirmed, then /adapt-checked and hot-loaded, with an automatic snapshot first.</div></div>
         </div>
       </section>
 
@@ -561,6 +574,26 @@
     <div class="modal-actions">
       <button class="btn btn-ghost btn-sm" id="confirmCancel" type="button" data-i18n="取消">取消</button>
       <button class="btn btn-danger btn-sm" id="confirmOk" type="button" data-i18n="确认">确认</button>
+    </div>
+  </div>
+</div>
+<div class="modal-mask" id="importMask" hidden>
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="importTitle" aria-describedby="importHint">
+    <div class="modal-main" style="flex:1 0 100%">
+      <div class="modal-title" id="importTitle"></div>
+      <div class="modal-body">
+        <div id="importHint"></div>
+        <div class="import-pick">
+          <input type="file" id="importFile" accept=".caddyfile,.txt,.conf,.json,text/plain,application/json" data-change="import-file">
+          <span class="note" data-i18n="选择文件，或直接粘贴内容到下方">Pick a file, or paste the content below</span>
+        </div>
+        <textarea class="input mono import-text" id="importText" rows="10" spellcheck="false" data-input="clear-import-error"></textarea>
+        <div class="field-error" id="importError" role="alert" hidden></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost btn-sm" id="importCancel" type="button" data-act="close-import" data-i18n="取消">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="importOk" type="button" data-act="confirm-import" data-i18n="导入并应用">Import & apply</button>
+      </div>
     </div>
   </div>
 </div>

@@ -247,6 +247,7 @@ const EN = {
   "启用后 Caddy 自动为站点监听 HTTPS；域名需解析到本机且 80/443 可达。HSTS 会要求浏览器后续强制走 HTTPS，请确认证书可用后再开启。": "When enabled, Caddy serves the site over HTTPS; the domain must resolve here and ports 80/443 must be reachable. HSTS forces browsers to use HTTPS from then on — enable it only once certificates work.",
   "白名单非空时只允许名单内 IP/网段访问，其余返回 403；黑名单始终拒绝。支持单个 IP 与 CIDR 网段，回车或逗号添加、可直接粘贴多个（最多 32 项）；站点前有 CDN/反代时需同时配置「可信代理」。": "When the allowlist is non-empty only listed IPs/ranges may access the site; everything else gets 403. Addresses in the blocklist are always denied. Accepts single IPs and CIDR ranges; press Enter or comma to add, paste multiple at once (up to 32). Behind a CDN or reverse proxy, also configure Trusted proxies.",
   "移除": "Remove", "继续添加…": "Add more…", "客户端": "Client",
+  "点击编辑": "Click to edit", "点击标签可编辑": "click a tag to edit", "编辑标签": "Edit tag",
   "输入 IP 或 CIDR，回车添加": "Enter an IP or CIDR, press Enter",
   "格式不正确：": "Invalid format: ", "{label}格式不正确：": "Invalid {label}: ", "已添加 {n} 项，最多 {max} 项": "{n} added, up to {max}",
   "最多只能添加 {max} 项": "At most {max} entries allowed", "支持单个 IP / CIDR，可一次粘贴多个": "Single IPs or CIDRs; paste multiple at once",
@@ -273,7 +274,22 @@ const EN = {
   "端口需为 1–65535 的数字": "Port must be a number between 1 and 65535",
   "IPv4 地址格式不正确（每段 0–255）": "Invalid IPv4 address (each octet must be 0–255)",
   "泛域名格式不正确，例如 *.example.com": "Invalid wildcard domain, e.g. *.example.com",
-  "域名格式不正确，例如 app.example.com 或 192.168.1.10": "Invalid domain, e.g. app.example.com or 192.168.1.10"
+  "域名格式不正确，例如 app.example.com 或 192.168.1.10": "Invalid domain, e.g. app.example.com or 192.168.1.10",
+  "导入": "Import", "配置导出与导入": "Export & import",
+  "以 Caddyfile 或应用配置包备份，换机 / 重装后一键恢复": "Back up as Caddyfile or an app config bundle and restore after moving or reinstalling",
+  "导出 Caddyfile": "Export Caddyfile", "导出应用配置": "Export app config", "导入 Caddyfile": "Import Caddyfile", "导入应用配置": "Import app config",
+  "导出的 Caddyfile 为当前生效配置原文；应用配置包为 JSON，含全部站点、Caddyfile 与可移植偏好（自动快照、按域名指标等）。导入时先校验并确认影响范围，确认后经 /adapt 预检再热加载，写入前仍会自动快照。": "The exported Caddyfile is the current active config source; the app config bundle is JSON with all sites, the Caddyfile and portable preferences (auto snapshot, per-host metrics, etc.). Imports are validated, confirmed, then /adapt-checked and hot-loaded, with an automatic snapshot first.",
+  "选择文件，或直接粘贴内容到下方": "Pick a file, or paste the content below",
+  "导入并应用": "Import & apply", "已导出 Caddyfile": "Caddyfile exported", "已导出应用配置": "App config exported",
+  "选择文件或直接粘贴 Caddyfile：先经 /adapt 预检，确认后热加载生效；导入内容成为当前生效配置，并同步站点列表。": "Pick a file or paste a Caddyfile: it is /adapt-checked, then hot-loaded after confirmation; the imported content becomes the active config and the site list is synced.",
+  "选择文件或粘贴应用配置包（由「导出应用配置」生成的 JSON）：恢复全部站点与可移植偏好，现有站点会被覆盖。": "Pick a file or paste an app config bundle (JSON from Export app config): restores all sites and portable preferences, overwriting current sites.",
+  "文件过大（上限 2 MB）": "File too large (max 2 MB)", "读取文件失败": "Failed to read the file", "请先选择文件或粘贴内容": "Choose a file or paste content first",
+  "将用导入的 Caddyfile 替换当前生效配置（当前 {n} 个站点）。": "The imported Caddyfile will replace the active config (currently {n} sites).",
+  "保存前经 /adapt 校验语法，写入前自动快照；失败时保留原配置。": "Syntax is checked through /adapt before saving and a snapshot is taken first; on failure the previous config is kept.",
+  "Caddyfile 已导入并生效": "Caddyfile imported and applied", "不是有效的 JSON 配置包": "Not a valid JSON config bundle",
+  "导入站点数": "Sites to import", "当前站点数": "Current sites",
+  "导入后现有站点配置会被覆盖并立即生效；写入前自动快照，可随时回滚。": "Existing site config will be overwritten and applied immediately; a snapshot is taken first so you can roll back anytime.",
+  "应用配置已导入并生效": "App config imported and applied"
 };
 
 const EN_HTML = {
@@ -302,7 +318,129 @@ function tf(key, vars) {
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function clone(o) { if (o === undefined || o === null) return o; return JSON.parse(JSON.stringify(o)); }
-function fmtErr(e) { return e && e.message ? e.message : String(e); }
+function fmtErr(e) { return localizeError(e && e.message ? e.message : String(e)); }
+// server-error-i18n:start
+// 后端错误以中文为准；英文模式按「精确匹配 + 参数化规则」翻译，未命中则原样返回。
+const ERROR_TERMS_EN = {
+  '上游地址': 'Upstream', 'IP 白名单': 'IP allowlist', 'IP 黑名单': 'IP blocklist',
+  '可信代理': 'Trusted proxies', 'DNS 解析器': 'DNS resolvers',
+  '证书文件': 'Certificate file', '私钥文件': 'Private key file'
+};
+const ERROR_EXACT_EN = {
+  'ACME 邮箱格式不合法': 'Invalid ACME email format',
+  '/adapt 未返回有效的 result 配置': '/adapt returned no valid result config',
+  'Caddy /config/ 返回非法 JSON': 'Caddy /config/ returned invalid JSON',
+  'Caddy 启动超时，请查看 data/caddy-stdout.log': 'Caddy start timed out; see data/caddy-stdout.log',
+  'Caddy 已在运行（admin 可达），无需重复启动': 'Caddy is already running (admin reachable); no need to start it again',
+  'Caddy 未在运行': 'Caddy is not running',
+  'Caddy 未运行，请先启动 Caddy 再应用配置': 'Caddy is not running; start Caddy before applying the configuration',
+  'Caddy 正在启动中': 'Caddy is starting',
+  'Caddy 进程已退出，请查看 data/caddy-stdout.log': 'Caddy process exited; see data/caddy-stdout.log',
+  'DNS 解析器需与 DNS-01 挑战同时启用': 'DNS resolvers require the DNS-01 challenge to be enabled',
+  'DNS-01 提供商名称只允许小写字母、数字和下划线': 'DNS-01 provider name allows only lowercase letters, digits and underscores',
+  'JSON 配置语法错误': 'Invalid JSON configuration syntax',
+  'TLS 最低版本只支持 1.2 或 1.3': 'TLS minimum version only supports 1.2 or 1.3',
+  'caddy hash-password 返回了无法识别的哈希': 'caddy hash-password returned an unrecognized hash',
+  'max_fails 需在 0~1000 之间': 'max_fails must be between 0 and 1000',
+  'try_files 回退目标不合法（需以 / 开头）': 'Invalid try_files fallback target (must start with /)',
+  '上游地址数量需在 1~16 之间': 'Upstream count must be between 1 and 16',
+  '上游地址数量需在 1~16 之间（静态托管或整站重定向站点可留空）': 'Upstream count must be between 1 and 16 (may be empty for static or redirect-only sites)',
+  '上游权重仅适用于 weighted_round_robin 策略': 'Upstream weights only apply to the weighted_round_robin policy',
+  '健康检查端口需在 1~65535 之间': 'Health check port must be between 1 and 65535',
+  '健康检查路径不合法': 'Invalid health check URI',
+  '健康检查间隔格式不合法（示例 10s）': 'Invalid health check interval (e.g. 10s)',
+  '内部重写目标不合法（需以 / 开头）': 'Invalid internal rewrite target (must start with /)',
+  '剥离路径前缀需形如 /api（以 / 开头、不能以 / 结尾、不能含空格）': 'Stripped path prefix must look like /api (starts with /, no trailing /, no spaces)',
+  '加权轮询权重数量需与上游数量一致': 'Weighted round-robin weights must match the upstream count',
+  '加权轮询权重需为非负整数': 'Weighted round-robin weights must be non-negative integers',
+  '基础认证密码哈希不是合法的 bcrypt 格式': 'Basic auth password hash is not a valid bcrypt hash',
+  '基础认证密码至少 4 位': 'Basic auth password must be at least 4 characters',
+  '基础认证用户名只允许字母、数字、点、下划线、@ 和连字符': 'Basic auth username allows only letters, digits, dots, underscores, @ and hyphens',
+  '基础认证需要同时填写用户名和密码': 'Basic auth requires both username and password',
+  '基础认证需要填写用户名': 'Basic auth requires a username',
+  '外部认证地址需为 http(s):// 开头的 URL': 'External auth URL must start with http(s)://',
+  '外部认证校验路径需以 / 开头': 'External auth verify path must start with /',
+  '失败重试次数需在 0~20 之间': 'Retry count must be between 0 and 20',
+  '密码长度至少 6 位': 'Password must be at least 6 characters',
+  '日志保留时长格式不合法（示例 90d 或 2160h）': 'Invalid log retention format (e.g. 90d or 2160h)',
+  '日志轮转时间需为 HH:MM（如 00:00）': 'Log roll time must be HH:MM (e.g. 00:00)',
+  '粘性会话 Cookie 名称只允许字母、数字、下划线和连字符': 'Sticky session cookie name allows only letters, digits, underscores and hyphens',
+  '自定义证书需要同时填写证书文件和私钥文件': 'Custom certificates require both certificate and key files',
+  '被动熔断窗口格式不合法（示例 30s）': 'Invalid passive fail window format (e.g. 30s)',
+  '请选择 caddy 可执行文件而不是目录': 'Select the Caddy executable file, not a directory',
+  '路径不能为空': 'Path cannot be empty',
+  '重定向状态码只支持 301 / 302 / 307 / 308': 'Redirect status code must be 301, 302, 307 or 308',
+  '重定向目标不合法（需以 http(s):// 或 / 开头）': 'Invalid redirect target (must start with http(s):// or /)',
+  '重试时长格式不合法（示例 5s）': 'Invalid retry duration format (e.g. 5s)',
+  '静态托管与整站重定向不能同时启用，请只保留一种站点模式': 'Static hosting and site redirect cannot both be enabled; keep only one site mode',
+  '静态托管或整站重定向站点不能同时填写上游地址，请清空上游后再保存': 'Static or redirect sites cannot have upstreams; clear upstreams before saving',
+  '静态站点根目录不合法': 'Invalid static site root directory',
+  '非法快照 ID': 'Invalid snapshot ID',
+  '未找到 Caddy 二进制，无法生成 basic_auth 哈希': 'Caddy binary not found; cannot generate basic_auth hash',
+  '未找到 Caddy 二进制，请放到面板同目录或在设置中指定路径': 'Caddy binary not found; place it next to the app or set its path in Settings',
+  'CSRF 校验失败': 'CSRF check failed',
+  'Caddy 存储目录不存在或不是目录': 'Caddy storage directory does not exist or is not a directory',
+  'Caddy 未运行': 'Caddy is not running',
+  'Caddy 未运行，无法读取当前配置': 'Caddy is not running; cannot read the current config',
+  '密码错误': 'Wrong password',
+  '快照不存在': 'Snapshot not found',
+  '站点地址不合法': 'Invalid site address',
+  '请求格式错误': 'Malformed request',
+  '需要登录': 'Sign-in required',
+  'Admin API 只能绑定本机 127.0.0.1 / localhost / ::1': 'Admin API must bind to local 127.0.0.1 / localhost / ::1',
+  '--auth 只能是 auto、on 或 off': '--auth must be auto, on or off',
+  '--mode 只能是 local 或 web': '--mode must be local or web',
+  'web 模式或非本机监听地址必须启用登录验证，不能用 --auth off': 'Web mode (or non-loopback listen address) requires authentication; --auth off is not allowed',
+  '没有可导出的 Caddyfile（尚未配置站点）': 'No Caddyfile to export (no sites configured yet)',
+  'Caddyfile 内容不能为空': 'Caddyfile content cannot be empty',
+  '不是 EasyCaddyUI 的配置包': 'Not an EasyCaddyUI config bundle',
+  '站点数量过多（最多 2000 个）': 'Too many sites (max 2000)'
+};
+const ERROR_RULES_EN = [
+  [/^预检未通过：([\s\S]+)$/, m => 'Preflight failed: ' + m[1]],
+  [/^加载失败（原配置已保留）：([\s\S]+)$/, m => 'Load failed (previous config kept): ' + m[1]],
+  [/^\/(adapt) 返回非法 JSON: ([\s\S]+)$/, m => '/adapt returned invalid JSON: ' + m[2]],
+  [/^Caddy (\S+) (\S+) 返回 (\d+): ([\s\S]*)$/, m => `Caddy ${m[1]} ${m[2]} returned ${m[3]}: ${m[4]}`],
+  [/^caddy hash-password 失败：([\s\S]+)$/, m => 'caddy hash-password failed: ' + m[1]],
+  [/^settings\.json 解析失败：([\s\S]+)$/, m => 'Failed to parse settings.json: ' + m[1]],
+  [/^启动 Caddy 失败：([\s\S]+)$/, m => 'Failed to start Caddy: ' + m[1]],
+  [/^文件不存在：([\s\S]+)$/, m => 'File not found: ' + m[1]],
+  [/^端口已被其它程序占用：([\s\S]+)$/, m => 'Port is already in use by another program: ' + m[1]],
+  [/^原站点 (.+) 不存在，可能已被删除，请刷新后重试$/, m => `Original site ${m[1]} no longer exists; refresh and try again`],
+  [/^目标域名已存在站点：(.+)$/, m => 'Target site already exists: ' + m[1]],
+  [/^站点地址格式不合法：(.+?)（支持域名、泛域名、localhost 或 IP，可带端口）$/, m => `Invalid site address: ${m[1]} (domains, wildcards, localhost or IPs, with optional port)`],
+  [/^未找到 (.+) 的证书（Caddy 存储目录：(.+)）$/, m => `Certificate for ${m[1]} not found (Caddy storage dir: ${m[2]})`],
+  [/^静态根目录不合法：(.+)$/, m => 'Invalid static root directory: ' + m[1]],
+  [/^静态根目录不能与(.+?)重叠（(.+)），否则会把配置或私钥暴露给访问者$/, m => `Static root cannot overlap with ${m[1]} (${m[2]}); otherwise config or private keys could be exposed`],
+  [/^静态根目录不能是用户主目录：(.+)$/, m => 'Static root cannot be the user home directory: ' + m[1]],
+  [/^静态根目录不能是磁盘根目录：(.+)$/, m => 'Static root cannot be a drive root: ' + m[1]],
+  [/^面板端口 (\d+) 起连续 50 个端口均被占用$/, m => `Ports ${m[1]}–${Number(m[1]) + 49} are all occupied`],
+  [/^不支持的证书方式：(.+)$/, m => 'Unsupported certificate mode: ' + m[1]],
+  [/^不支持的负载均衡策略：(.+)$/, m => 'Unsupported load balancing policy: ' + m[1]],
+  [/^上游地址包含非法字符：(.+)$/, m => 'Upstream contains invalid characters: ' + m[1]],
+  [/^头字段包含非法字符：(.+)$/, m => 'Header contains invalid characters: ' + m[1]],
+  [/^头字段包含非法花括号：(.+)$/, m => 'Header contains invalid braces: ' + m[1]],
+  [/^头字段格式应为「名称 值」：(.+)$/, m => 'Header must look like "Name value": ' + m[1]],
+  [/^(.+?) 不是合法 CIDR：(.+)$/, m => `${ERROR_TERMS_EN[m[1]] || m[1]} is not a valid CIDR: ${m[2]}`],
+  [/^(.+?) 不是合法 IP：(.+)$/, m => `${ERROR_TERMS_EN[m[1]] || m[1]} is not a valid IP: ${m[2]}`],
+  [/^(.+?) 数量过多$/, m => `${ERROR_TERMS_EN[m[1]] || m[1]}: too many entries`],
+  [/^(.+?) 负载均衡策略需要填写合法的请求头\/查询参数名$/, m => `Load balancing policy ${m[1]} requires a valid header/query parameter name`],
+  [/^(.+?)路径不合法$/, m => `Invalid ${ERROR_TERMS_EN[m[1]] || m[1]} path`],
+  [/^不支持的配置包版本：(\d+)$/, m => 'Unsupported config bundle version: ' + m[1]],
+  [/^站点 (.+) 校验失败：([\s\S]+)$/, m => `Site ${m[1]} failed validation: ${localizeError(m[2])}`],
+  [/^配置包中存在重复站点：(.*)$/, m => 'Duplicate site in config bundle: ' + m[1]]
+];
+function localizeError(msg) {
+  const s = String(msg == null ? '' : msg);
+  if (lang !== 'en' || !s) return s;
+  if (ERROR_EXACT_EN[s]) return ERROR_EXACT_EN[s];
+  for (const [re, fn] of ERROR_RULES_EN) {
+    const m = s.match(re);
+    if (m) return fn(m);
+  }
+  return s;
+}
+// server-error-i18n:end
 function fmtTime(s) {
   const d = new Date(s);
   if (isNaN(d.getTime())) return String(s ?? '—');
@@ -331,6 +469,8 @@ function applyLang() {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t(e.dataset.i18n); });
   document.querySelectorAll('[data-i18n-placeholder]').forEach(e => { e.placeholder = t(e.dataset.i18nPlaceholder); });
+  document.querySelectorAll('[data-i18n-title]').forEach(e => { e.title = t(e.dataset.i18nTitle); });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.i18nAriaLabel)); });
   document.querySelectorAll('[data-i18n-html]').forEach(e => { const k = e.dataset.i18nHtml; e.innerHTML = lang === 'en' ? (EN_HTML[k] || ZH_HTML[k]) : (ZH_HTML[k] || e.innerHTML); });
   document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', (lang === 'zh' && b.textContent === '中') || (lang === 'en' && b.textContent === 'EN')));
   document.getElementById('crumbRoot').textContent = t(PAGE_GROUPS[activePage] || '工作台');
@@ -341,9 +481,16 @@ function applyLang() {
   if (statsCache.page) renderStatsPage(statsCache.page);
   if (certsData) renderCerts(); renderSnapshots(); renderAccessLogs(); if (advOptObj) renderOptionTier(); renderDict();
   if (state) renderSettings(state);
+  if (status) renderStatus(status);
+  loadLogs();
+  if (activePage === 'advanced' && currentTier() === 'basic' && advBasicObj) previewBasicTier();
   document.querySelectorAll('#advTabs button').forEach(b => { if (b.dataset.tier === 'basic') b.textContent = t('① 基础表单'); else if (b.dataset.tier === 'options') b.textContent = t('② 高级选项 · 20 项'); else b.textContent = t('③ 手写源码'); });
-  Object.values(chipFields).forEach(f => { if (f && f.rerender) f.rerender(); });
+  Object.keys(chipFields).forEach(id => { const f = chipFields[id]; if (!f) return; if (f.setLabel) f.setLabel(t(CHIP_FIELD_LABELS[id] || id)); if (f.rerender) f.rerender(); });
   if (document.getElementById('siteForm') && !document.getElementById('siteForm').hidden) syncTLSFields();
+  // 动态 title / aria 文案随语言刷新
+  if (status) { const sb = document.getElementById('statusBadge'); if (sb) sb.title = !status.running ? t('未运行') : (status.managed ? t('运行中 · 面板托管') : t('运行中 · 外部实例')); }
+  renderAbout();
+  renderImportDialogText();
   if (document.getElementById('advBasicBody') && !document.getElementById('advBasicBody').hidden) syncBasicTLS();
 }
 function setLang(l) { lang = l; try { localStorage.setItem('ecu_lang', l) } catch (e) { } applyLang(); }
@@ -356,7 +503,7 @@ function syncThemeLabel() {
   btn.textContent = t(btn.dataset.i18n);
   btn.title = t('切换外观风格');
   const dark = document.getElementById('darkBtn');
-  if (dark) dark.title = t('切换深浅色');
+  if (dark) { dark.title = t('切换深浅色'); dark.setAttribute('aria-label', t('切换深浅色')); }
 }
 function toggleGlass() {
   const on = document.body.classList.toggle('glass');
@@ -713,6 +860,20 @@ const CHIP_KINDS = {
   upstream: { max: 16, normalize: normalizeUpstreamToken, validate: validUpstreamToken, placeholder: '127.0.0.1:8080' }
 };
 const chipFields = {};
+// chip-edit:start
+// 就地编辑单个标签后的新列表：空内容删除该项；规范化后替换；与其他项重复时合并（保留首次出现）。
+function applyChipEdit(values, idx, raw, normalize) {
+  if (idx < 0 || idx >= values.length) return values.slice();
+  const next = values.slice();
+  const txt = String(raw == null ? '' : raw).trim();
+  if (!txt) { next.splice(idx, 1); return next; }
+  const norm = normalize(txt) || txt;
+  const dup = next.some((v, i) => i !== idx && String(v).toLowerCase() === norm.toLowerCase());
+  if (dup) { next.splice(idx, 1); return next; }
+  next[idx] = norm;
+  return next;
+}
+// chip-edit:end
 function mountChipField(el, opts) {
   if (!el) return null;
   opts = opts || {};
@@ -738,13 +899,51 @@ function mountChipField(el, opts) {
   const hint = document.createElement('div'); hint.className = 'chips-hint';
   el.appendChild(box); el.appendChild(hint);
   let error = '';
+  let editing = -1; // 正在就地编辑的标签下标
+  let editInput = null;
+  let focusEdit = null;
   const emit = () => { if (opts.onChange) opts.onChange(values.slice()); };
+  function finishEdit(commitEdit) {
+    if (editing < 0) return;
+    const idx = editing, raw = editInput ? editInput.value : '';
+    editing = -1; editInput = null;
+    if (!commitEdit) { render(); return; }
+    const before = values.join('\u0000');
+    values = applyChipEdit(values, idx, raw, normalize);
+    error = '';
+    render();
+    if (values.join('\u0000') !== before) emit();
+  }
+  function startEdit(i) {
+    if (editing === i) return;
+    if (editing >= 0) finishEdit(true);
+    editing = i; error = '';
+    render();
+  }
   function render() {
     box.querySelectorAll('.chip').forEach(n => n.remove());
+    editInput = null; focusEdit = null;
     values.forEach((v, i) => {
       const chip = document.createElement('span');
-      chip.className = 'chip' + (validate(v) ? '' : ' invalid');
-      const txt = document.createElement('span'); txt.textContent = v; txt.title = v;
+      chip.className = 'chip' + (validate(v) ? '' : ' invalid') + (editing === i ? ' editing' : '');
+      if (editing === i) {
+        const ei = document.createElement('input');
+        ei.className = 'chip-edit'; ei.type = 'text'; ei.value = v; ei.autocomplete = 'off'; ei.spellcheck = false;
+        ei.setAttribute('aria-label', t('编辑') + ' ' + v);
+        ei.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); finishEdit(true); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishEdit(false); }
+        });
+        ei.addEventListener('blur', () => finishEdit(true));
+        chip.appendChild(ei); box.insertBefore(chip, input);
+        editInput = ei; focusEdit = ei;
+        return;
+      }
+      // 点击标签文字即可就地修改，无需删除后重输
+      const txt = document.createElement('button');
+      txt.type = 'button'; txt.className = 'chip-text'; txt.textContent = v;
+      txt.title = t('点击编辑'); txt.setAttribute('aria-label', t('编辑') + ' ' + v);
+      txt.addEventListener('click', e => { e.stopPropagation(); startEdit(i); });
       const x = document.createElement('button');
       x.type = 'button'; x.className = 'chip-x'; x.textContent = '×';
       x.title = t('移除'); x.setAttribute('aria-label', t('移除') + ' ' + v);
@@ -756,9 +955,10 @@ function mountChipField(el, opts) {
     let msg;
     if (error) msg = `<span class="err">${esc(error)}</span>`;
     else if (invalid.length) msg = `<span class="err">${esc(t('格式不正确：'))}${esc(invalid.join('、'))}</span>`;
-    else msg = `<span>${esc(t('已添加 {n} 项，最多 {max} 项', { n: values.length, max }))}</span>`;
+    else msg = `<span>${esc(t('已添加 {n} 项，最多 {max} 项', { n: values.length, max }))}${values.length ? ' · ' + esc(t('点击标签可编辑')) : ''}</span>`;
     hint.innerHTML = msg;
     el.classList.toggle('invalid', invalid.length > 0 || !!error);
+    if (focusEdit) { const f = focusEdit; focusEdit = null; setTimeout(() => { try { f.focus(); f.select(); } catch (e) { } }, 0); }
   }
   function addTokens(rawText) {
     const toks = String(rawText || '').split(/[\s,，;；]+/).map(normalize).filter(Boolean);
@@ -796,7 +996,8 @@ function mountChipField(el, opts) {
     get: () => values.slice(),
     invalid: () => values.filter(v => !validate(v)),
     commit,
-    set(arr) { values = (arr || []).map(normalize).filter(Boolean); dedupe(); error = ''; input.value = ''; render(); },
+    set(arr) { editing = -1; editInput = null; values = (arr || []).map(normalize).filter(Boolean); dedupe(); error = ''; input.value = ''; render(); },
+    setLabel(lbl) { if (lbl) input.setAttribute('aria-label', lbl); },
     rerender: render,
     focus: () => input.focus()
   };
@@ -1284,11 +1485,11 @@ function previewSite() {
     if (!s.domain && !(s.upstreams || []).length) { setPreviewText(pre, t('输入域名或 IP 后显示配置预览')); st.textContent = ''; st.style.color = ''; return; }
     try {
       const r = await api('/api/sites/preview', 'POST', s);
-      if (!r.ok) { setPreviewText(pre, r.error || ''); st.textContent = ''; st.style.color = 'var(--red)'; return; }
+      if (!r.ok) { setPreviewText(pre, localizeError(r.error || '')); st.textContent = ''; st.style.color = 'var(--red)'; return; }
       st.style.color = '';
       pre.classList.remove('is-empty');
       if (r.adapt_ok) { pre.textContent = r.caddyfile; st.textContent = t('预检通过') + ' ✓'; }
-      else if (r.adapt_ok === false) { pre.textContent = r.caddyfile; st.textContent = t('预检失败') + ': ' + (r.adapt_error || ''); st.style.color = 'var(--red)'; }
+      else if (r.adapt_ok === false) { pre.textContent = r.caddyfile; st.textContent = t('预检失败') + ': ' + localizeError(r.adapt_error || ''); st.style.color = 'var(--red)'; }
       else { pre.textContent = r.caddyfile; st.textContent = t('Caddy 未运行，无法 /adapt 预检'); }
     } catch (e) { st.textContent = fmtErr(e); st.style.color = 'var(--red)'; }
   }, 260);
@@ -1592,7 +1793,7 @@ function exportCert(domain) { window.location.href = '/api/certs/export?domain='
 
 /* ================= Snapshots ================= */
 function snapSourceText(s) {
-  const map = { form: '表单', advanced: '高级模式', manual: '手动', restore: '回滚前', settings: '设置' };
+  const map = { form: '表单', advanced: '高级模式', manual: '手动', restore: '回滚前', settings: '设置', import: '导入' };
   return t(map[s] || s || '—');
 }
 async function loadSnapshots() {
@@ -1639,6 +1840,137 @@ async function restoreSnap(id) {
   } catch (e) { toast(fmtErr(e), true) }
 }
 
+/* ================= 配置导出与导入 ================= */
+let importKind = 'caddyfile';
+async function downloadFromApi(path, fallbackName) {
+  const r = await fetch(path, { credentials: 'same-origin' });
+  if (!r.ok) {
+    let data = {}; try { data = await r.json() } catch (e) { }
+    throw new Error(localizeError(data.error || ('HTTP ' + r.status)));
+  }
+  const blob = await r.blob();
+  const cd = r.headers.get('Content-Disposition') || '';
+  const m = cd.match(/filename="?([^";]+)"?/i);
+  const name = m ? m[1] : fallbackName;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return name;
+}
+async function exportConfig(kind) {
+  try {
+    if (kind === 'caddyfile') { await downloadFromApi('/api/export/caddyfile', 'easycaddyui.caddyfile'); toast(t('已导出 Caddyfile') + ' ✓'); }
+    else { await downloadFromApi('/api/export/bundle', 'easycaddyui-config.json'); toast(t('已导出应用配置') + ' ✓'); }
+  } catch (e) { toast(fmtErr(e), true); }
+}
+function isImportOpen() { const m = document.getElementById('importMask'); return !!(m && !m.hidden); }
+function renderImportDialogText() {
+  if (!document.getElementById('importMask')) return;
+  const caddy = importKind === 'caddyfile';
+  document.getElementById('importTitle').textContent = caddy ? t('导入 Caddyfile') : t('导入应用配置');
+  document.getElementById('importHint').textContent = caddy
+    ? t('选择文件或直接粘贴 Caddyfile：先经 /adapt 预检，确认后热加载生效；导入内容成为当前生效配置，并同步站点列表。')
+    : t('选择文件或粘贴应用配置包（由「导出应用配置」生成的 JSON）：恢复全部站点与可移植偏好，现有站点会被覆盖。');
+  document.getElementById('importText').placeholder = caddy
+    ? 'app.example.com {\n    reverse_proxy 127.0.0.1:8080\n}'
+    : '{\n  "app": "EasyCaddyUI",\n  "schema": 1,\n  "sites": [ ... ]\n}';
+}
+function clearImportError() { const el = document.getElementById('importError'); if (el) { el.hidden = true; el.textContent = ''; } }
+function setImportError(msg) { const el = document.getElementById('importError'); if (el) { el.textContent = msg; el.hidden = false; } }
+function openImport(kind) {
+  importKind = kind === 'bundle' ? 'bundle' : 'caddyfile';
+  const mask = document.getElementById('importMask'); if (!mask) return;
+  document.getElementById('importText').value = '';
+  document.getElementById('importFile').value = '';
+  clearImportError();
+  renderImportDialogText();
+  mask.hidden = false;
+  setTimeout(() => { try { document.getElementById('importText').focus(); } catch (e) { } }, 20);
+}
+function closeImport() {
+  const mask = document.getElementById('importMask'); if (!mask || mask.hidden) return;
+  mask.hidden = true;
+  clearImportError();
+  try { document.querySelector('#page-snapshots [data-act="open-import"]')?.focus(); } catch (e) { }
+}
+function onImportFile(el) {
+  const f = el.files && el.files[0]; if (!f) return;
+  if (f.size > 2 * 1024 * 1024) { setImportError(t('文件过大（上限 2 MB）')); return; }
+  const rd = new FileReader();
+  rd.onload = () => { document.getElementById('importText').value = String(rd.result || ''); clearImportError(); };
+  rd.onerror = () => setImportError(t('读取文件失败'));
+  rd.readAsText(f);
+}
+async function afterImport(list) {
+  if (Array.isArray(list)) sites = list;
+  await refreshSites(); refreshStatus(); refreshHealth(); loadSnapshots(); loadLogs();
+  if (activePage === 'advanced') initAdvanced();
+}
+async function confirmImport(btn) {
+  const content = document.getElementById('importText').value;
+  if (!content.trim()) { setImportError(t('请先选择文件或粘贴内容')); return; }
+  clearImportError();
+  const now = (sites || []).length;
+  if (importKind === 'caddyfile') {
+    const ok = await confirmDialog({
+      title: t('导入 Caddyfile'),
+      lines: [
+        t('将用导入的 Caddyfile 替换当前生效配置（当前 {n} 个站点）。', { n: now }),
+        t('保存前经 /adapt 校验语法，写入前自动快照；失败时保留原配置。')
+      ],
+      okText: t('导入并应用'), danger: true
+    });
+    if (!ok) return;
+    await withBusy(btn, async () => {
+      try {
+        const r = await api('/api/import/caddyfile', 'POST', { caddyfile: content });
+        closeImport();
+        await afterImport(r.sites);
+        toast(t('Caddyfile 已导入并生效') + ' ✓');
+      } catch (e) { setImportError(fmtErr(e)); }
+    });
+    return;
+  }
+  let bundle;
+  try { bundle = JSON.parse(content); } catch (e) { setImportError(t('不是有效的 JSON 配置包')); return; }
+  const incoming = Array.isArray(bundle && bundle.sites) ? bundle.sites.length : 0;
+  const ok = await confirmDialog({
+    title: t('导入应用配置'),
+    lines: [
+      { label: t('导入站点数'), value: String(incoming) },
+      { label: t('当前站点数'), value: String(now) },
+      t('导入后现有站点配置会被覆盖并立即生效；写入前自动快照，可随时回滚。')
+    ],
+    okText: t('导入并应用'), danger: true
+  });
+  if (!ok) return;
+  await withBusy(btn, async () => {
+    try {
+      const r = await api('/api/import/bundle', 'POST', bundle);
+      closeImport();
+      await afterImport(r.sites);
+      toast(t('应用配置已导入并生效') + ' ✓');
+    } catch (e) { setImportError(fmtErr(e)); }
+  });
+}
+document.getElementById('importMask')?.addEventListener('mousedown', e => { if (e.target && e.target.id === 'importMask') closeImport(); });
+document.addEventListener('keydown', e => {
+  if (!isImportOpen()) return;
+  const confirmOpen = document.getElementById('confirmMask') && !document.getElementById('confirmMask').hidden;
+  if (confirmOpen) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeImport(); return; }
+  if (e.key === 'Tab') {
+    const mask = document.getElementById('importMask');
+    const list = [...mask.querySelectorAll('button, input, textarea, select, [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent !== null);
+    if (!list.length) return;
+    const first = list[0], last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+}, true);
+
 /* ================= Advanced page ================= */
 document.querySelectorAll('#advTabs button').forEach(b => b.addEventListener('click', async () => {
   const tier = b.dataset.tier;
@@ -1682,22 +2014,24 @@ function renderDict() {
   const q = (document.getElementById('dictSearch')?.value || '').trim().toLowerCase();
   const groups = {};
   (refData || []).forEach(d => {
-    if (q && !(d.name.toLowerCase().includes(q) || (d.desc || '').toLowerCase().includes(q))) return;
-    (groups[d.group || '其他'] = groups[d.group || '其他'] || []).push(d);
+    const desc = lang === 'en' ? (d.desc_en || d.desc) : d.desc;
+    if (q && !(d.name.toLowerCase().includes(q) || (desc || '').toLowerCase().includes(q))) return;
+    const g = (lang === 'en' ? (d.group_en || d.group) : d.group) || '其他';
+    (groups[g] = groups[g] || []).push(d);
   });
   const names = Object.keys(groups);
-  box.innerHTML = names.length ? names.map(g => `<div class="dict-group-title">${esc(g)}</div><div class="dict-grid">` + groups[g].map(d => `<div class="dict-item"><code>${esc(d.name)}</code><span>${esc(d.desc)}</span></div>`).join('') + `</div>`).join('') : `<div class="chart-empty">${t('暂无数据')}</div>`;
+  box.innerHTML = names.length ? names.map(g => `<div class="dict-group-title">${esc(g)}</div><div class="dict-grid">` + groups[g].map(d => `<div class="dict-item"><code>${esc(d.name)}</code><span>${esc(lang === 'en' ? (d.desc_en || d.desc) : d.desc)}</span></div>`).join('') + `</div>`).join('') : `<div class="chart-empty">${t('暂无数据')}</div>`;
 }
 function previewStatusText(r) {
-  if (!r.ok) return r.error || t('静态检查未通过');
+  if (!r.ok) return localizeError(r.error || '') || t('静态检查未通过');
   if (r.adapt_ok === true) return t('预检通过') + ' ✓';
-  if (r.adapt_ok === false) return t('预检失败') + ': ' + (r.adapt_error || '');
+  if (r.adapt_ok === false) return t('预检失败') + ': ' + localizeError(r.adapt_error || '');
   return t('Caddy 未运行，无法 /adapt 预检');
 }
 async function previewSingleSite(obj, caddyEl, jsonEl, statusEl) {
   try {
     const r = await api('/api/sites/preview', 'POST', obj);
-    if (!r.ok) { statusEl.textContent = r.error || ''; statusEl.style.color = 'var(--red)'; return; }
+    if (!r.ok) { statusEl.textContent = localizeError(r.error || ''); statusEl.style.color = 'var(--red)'; return; }
     statusEl.style.color = r.adapt_ok === false ? 'var(--red)' : '';
     statusEl.textContent = previewStatusText(r);
     if (caddyEl) { caddyEl.classList.remove('is-empty'); caddyEl.textContent = r.caddyfile || ''; }
@@ -2068,7 +2402,7 @@ async function runCheck() {
     const issues = [];
     (sx.errors || []).forEach(x => issues.push(`<div class="issue"><b>L${x.line} · ${t('错误')}</b>${esc(x.msg)}</div>`));
     (sx.warnings || []).forEach(x => issues.push(`<div class="issue warn"><b>L${x.line} · ${t('警告')}</b>${esc(x.msg)}</div>`));
-    if (r.adapt_checked && !r.adapt_ok && r.adapt_error) issues.push(`<div class="issue"><b>/adapt</b>${esc(r.adapt_error)}</div>`);
+    if (r.adapt_checked && !r.adapt_ok && r.adapt_error) issues.push(`<div class="issue"><b>/adapt</b>${esc(localizeError(r.adapt_error))}</div>`);
     document.getElementById('checkIssues').innerHTML = issues.join('');
     let txt = '', cls = '';
     if (!sx.ok) { txt = t('静态检查未通过') + ` · ${(sx.errors || []).length} ${t('个错误')}`; cls = 'tag-red'; }
@@ -2242,7 +2576,12 @@ const CLICK_ACTIONS = {
   'delete-site': el => deleteSite(el.dataset.domain || ''),
   'export-cert': el => exportCert(el.dataset.domain || ''),
   'restore-snap': el => restoreSnap(el.dataset.snap || ''),
-  'export-logs': el => exportLogs(el.dataset.log || 'audit', el.dataset.fmt || 'ndjson')
+  'export-logs': el => exportLogs(el.dataset.log || 'audit', el.dataset.fmt || 'ndjson'),
+  'export-caddyfile': el => withBusy(el, () => exportConfig('caddyfile')),
+  'export-bundle': el => withBusy(el, () => exportConfig('bundle')),
+  'open-import': el => openImport(el.dataset.arg || 'caddyfile'),
+  'close-import': () => closeImport(),
+  'confirm-import': el => confirmImport(el)
 };
 const CHANGE_ACTIONS = {
   'policy-help': () => renderPolicyHelp(),
@@ -2254,11 +2593,13 @@ const CHANGE_ACTIONS = {
     if (!(await confirmDiscard('advanced'))) { if (advOptObj && advOptObj.domain) el.value = advOptObj.domain; return; }
     loadOptionsTier();
   },
-  'save-settings': () => saveSettings()
+  'save-settings': () => saveSettings(),
+  'import-file': el => onImportFile(el)
 };
 const INPUT_ACTIONS = {
   'render-dict': () => renderDict(),
-  'save-settings': () => saveSettings()
+  'save-settings': () => saveSettings(),
+  'clear-import-error': () => clearImportError()
 };
 document.addEventListener('click', e => {
   const el = e.target.closest ? e.target.closest('[data-act]') : null;
@@ -2310,6 +2651,7 @@ function bindDirtyTracking() {
     if (e.key !== 'Escape') return;
     const mask = document.getElementById('confirmMask');
     if (mask && !mask.hidden) return;
+    if (isImportOpen()) return;
     const sf = document.getElementById('siteForm');
     if (sf && !sf.hidden) { clearDirty('sites'); closeSiteForm(); }
   });

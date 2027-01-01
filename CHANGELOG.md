@@ -4,6 +4,10 @@ All notable changes to this project / 本项目所有重要变更。
 
 ## Unreleased
 
+### Added / 新增
+- **配置导出与导入**：新增 `GET /api/export/caddyfile`、`GET /api/export/bundle`、`POST /api/import/caddyfile`、`POST /api/import/bundle` 与「配置快照」页的导出 / 导入卡片与弹窗。可导出当前生效 Caddyfile 原文，或导出应用配置包（JSON：站点、Caddyfile 与可移植偏好——自动快照、按域名指标、退出保持运行；不包含口令哈希、监听地址等本机敏感项）。导入 Caddyfile 直接走 `/adapt` 预检 → `/load` 热加载并同步站点镜像；导入应用配置包逐个校验站点、生成 Caddyfile 后热加载并恢复偏好；均支持选文件或粘贴、导入前确认影响范围、写入前自动快照；新增 `transfer.go` 与 `transfer_test.go`。
+- **标签就地编辑**：上游地址、IP 白名单 / 黑名单、可信代理的标签支持点击文字直接修改（回车 / 失焦保存、Esc 取消、清空即删除、与其他项重复自动合并），无需删除后重新输入。
+
 ### Fixed / 修复
 - **配置解析与站点模型**：注释开头的 Caddyfile 不再被误判为空配置；站点模式（静态 / 重定向 / 反代）严格互斥并按「域名 + 协议」去重；保存高级源码时不再用旧镜像复活已删字段，快照携带站点模型并据此回滚，JSON 写入与回滚后清理过期 Caddyfile 缓存；`/api/config` 优先读取实时配置。
 - **负载均衡策略闭环**：移除无法配置权重的 `weighted_round_robin` 选项，补齐 WRR 权重、`header` / `query`（`field` / `key`）与默认 cookie 名 `lb` 的双向读写；关闭粘性会话时清理裸 `lb_policy`；表单保留外部策略并支持清回 `default`。
@@ -21,6 +25,7 @@ All notable changes to this project / 本项目所有重要变更。
 
 ### Changed / 体验
 - **危险操作确认**：删除站点、回滚快照、清空源码保存、退出程序改用确认弹窗展示目标与影响（域名 / 快照时间与站点数），支持 Esc 取消与焦点回收；保存类按钮增加提交中禁用态防重复提交。
+- **英文模式补全**：后端错误文案增加英文翻译表（约 95 条，含参数化与嵌套消息，覆盖预览、toast、确认弹窗与导入报错），`data-i18n-title` / `data-i18n-aria-label` 支持静态标注，切换语言后同步刷新状态栏、最近操作、高级配置预览与指令速查；指令速查 107 条补充英文分组与说明（`syntax_en.go`），英文界面不再残留中文错误与说明。
 - **输入校验与体验**：站点地址自动规范化（去 `http(s)://`、末尾斜杠、全角符号、统一小写；裸 IPv6 补方括号）；域名 / IPv4 / IPv6 / 端口字段级内联报错并聚焦；高级选项数字字段补 `min` / `max` / `step` 并夹取越界值；密码输入限制 72 字节；`#/sites` 形式的 hash 路由保持当前页并支持浏览器后退；站点表单与高级配置加入未保存更改提醒（切页 / 切选项卡 / 切换站点 / 关闭页面）；浅色次要文字对比度提升，toast 与登录错误补充无障碍属性。
 - **测试**：新增 `security_hardening_test.go`、`input_ux_guard_test.go`。
 

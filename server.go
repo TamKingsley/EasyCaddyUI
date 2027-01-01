@@ -49,6 +49,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/certs/export", s.handleExportCert)
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
 	mux.HandleFunc("POST /api/settings", s.handleUpdateSettings)
+	mux.HandleFunc("GET /api/export/caddyfile", s.handleExportCaddyfile)
+	mux.HandleFunc("GET /api/export/bundle", s.handleExportBundle)
+	mux.HandleFunc("POST /api/import/caddyfile", s.handleImportCaddyfile)
+	mux.HandleFunc("POST /api/import/bundle", s.handleImportBundle)
 	mux.HandleFunc("POST /api/app/quit", s.handleAppQuit)
 
 	webSub, err := fs.Sub(webFS, "web")
