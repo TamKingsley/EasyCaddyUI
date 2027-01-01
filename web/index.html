@@ -34,7 +34,7 @@
       <label class="login-label" for="pwdInput" data-i18n="管理员密码">管理员密码</label>
       <input class="input mono" id="pwdInput" type="password" placeholder="Password" data-i18n-placeholder="输入管理员密码" autocomplete="current-password">
       <button class="btn btn-primary" id="loginBtn" data-i18n="登录">登录</button>
-      <div class="login-err" id="loginErr"></div>
+      <div class="login-err" id="loginErr" role="alert"></div>
       <div class="login-hint" data-i18n="仅监听本机时默认免密码；远程/Web 模式自动启用登录。">仅监听本机时默认免密码；远程/Web 模式自动启用登录。</div>
     </div>
   </div>
@@ -67,8 +67,8 @@
       <div class="bin-path mono" id="binPath" title="">—</div>
       <div class="bin-meta mono"><span id="binSha">—</span></div>
       <div class="bin-actions">
-        <button class="bin-btn" onclick="go('settings')" data-i18n="指定路径">指定路径</button>
-        <button class="bin-btn" onclick="detectVersion()" data-i18n="检测版本">检测版本</button>
+        <button class="bin-btn" data-act="go" data-arg="settings" data-i18n="指定路径">指定路径</button>
+        <button class="bin-btn" data-act="detect-version" data-i18n="检测版本">检测版本</button>
       </div>
     </div>
   </aside>
@@ -76,21 +76,21 @@
     <header class="topbar">
       <div class="crumb"><span id="crumbRoot" data-i18n="工作台">工作台</span><b id="crumbTitle" data-i18n="总览">总览</b></div>
       <div class="top-actions">
-        <div class="seg" id="langSeg"><button class="on" onclick="setLang('zh')">中</button><button onclick="setLang('en')">EN</button></div>
-        <button class="btn btn-ghost btn-sm icon-only" id="darkBtn" onclick="toggleDark()" title="切换深浅色" aria-label="切换深浅色">
+        <div class="seg" id="langSeg"><button class="on" data-act="lang" data-arg="zh">中</button><button data-act="lang" data-arg="en">EN</button></div>
+        <button class="btn btn-ghost btn-sm icon-only" id="darkBtn" data-act="toggle-dark" title="切换深浅色" aria-label="切换深浅色">
           <svg class="ico ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/></svg>
           <svg class="ico ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
         </button>
-        <button class="btn btn-ghost btn-sm" id="themeBtn" onclick="toggleGlass()" data-i18n="液态玻璃">液态玻璃</button>
+        <button class="btn btn-ghost btn-sm" id="themeBtn" data-act="toggle-glass" data-i18n="液态玻璃">液态玻璃</button>
         <span class="top-divider"></span>
         <div class="status off" id="statusBadge"><i class="dot"></i><span id="statusText" data-i18n="未运行">未运行</span></div>
-        <button class="btn btn-primary btn-sm" id="toggleBtn" onclick="toggleCaddy()" data-i18n="启动">启动</button>
-        <button class="btn btn-ghost btn-sm" id="logoutBtn" onclick="logout()" hidden data-i18n="退出登录">退出登录</button>
-        <button class="btn btn-ghost btn-sm" id="quitBtn" onclick="quitApp()" hidden data-i18n="退出程序">退出程序</button>
+        <button class="btn btn-primary btn-sm" id="toggleBtn" data-act="toggle-caddy" data-i18n="启动">启动</button>
+        <button class="btn btn-ghost btn-sm" id="logoutBtn" data-act="logout" hidden data-i18n="退出登录">退出登录</button>
+        <button class="btn btn-ghost btn-sm" id="quitBtn" data-act="quit-app" hidden data-i18n="退出程序">退出程序</button>
       </div>
     </header>
     <main class="content">
-      <div class="toast" id="toast" hidden></div>
+      <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
       <!-- ============ 总览 ============ -->
       <section class="page active" id="page-overview">
@@ -117,7 +117,7 @@
             <div class="card-body" id="overviewStatus"></div>
           </div>
           <div class="card">
-            <div class="card-head"><div class="card-title" data-i18n="站点速览">站点速览</div><button class="btn btn-ghost btn-sm" onclick="go('sites')" data-i18n="管理全部">管理全部</button></div>
+            <div class="card-head"><div class="card-title" data-i18n="站点速览">站点速览</div><button class="btn btn-ghost btn-sm" data-act="go" data-arg="sites" data-i18n="管理全部">管理全部</button></div>
             <div class="table-scroll ov-sites"><table><thead><tr><th data-i18n="域名">域名</th><th data-i18n="上游">上游</th><th data-i18n="HTTPS">HTTPS</th><th class="num" data-i18n="24h 请求">24h 请求</th><th data-i18n="状态">状态</th></tr></thead><tbody id="overviewSites"></tbody></table></div>
           </div>
         </div>
@@ -129,7 +129,7 @@
             <div class="card-body"><div class="note-bar" data-i18n-html="noteHealth">Caddy 原生指标 caddy_reverse_proxy_upstreams_healthy：1 为健康、0 为已摘除。主动探测需在站点中填写 health_uri。</div></div>
           </div>
           <div class="card">
-            <div class="card-head"><div class="card-title" data-i18n="最近操作">最近操作</div><button class="btn btn-ghost btn-sm" onclick="go('logs')" data-i18n="查看全部">查看全部</button></div>
+            <div class="card-head"><div class="card-title" data-i18n="最近操作">最近操作</div><button class="btn btn-ghost btn-sm" data-act="go" data-arg="logs" data-i18n="查看全部">查看全部</button></div>
             <div class="card-body"><div class="console" id="overviewLogs"></div></div>
           </div>
         </div>
@@ -140,7 +140,7 @@
         <div class="card">
           <div class="card-head">
             <div><div class="card-title" data-i18n="站点与反向代理">站点与反向代理</div><div class="card-desc" data-i18n="表单生成 Caddyfile，经 /adapt 预检后热加载">表单生成 Caddyfile，经 /adapt 预检后热加载</div></div>
-            <button class="btn btn-primary btn-sm" id="addSiteBtn" onclick="openSiteForm()" data-i18n="新增站点">新增站点</button>
+            <button class="btn btn-primary btn-sm" id="addSiteBtn" data-act="open-site-form" data-i18n="新增站点">新增站点</button>
           </div>
           <div class="card-body site-form" id="siteForm" hidden>
             <div class="form-head"><b id="siteFormTitle" data-i18n="新增站点">新增站点</b><span class="note" data-i18n="需要更多选项请到「高级配置 → ② 高级选项」">需要更多选项请到「高级配置 → ② 高级选项」</span></div>
@@ -152,7 +152,7 @@
                     <div class="field"><label for="fDomain" data-i18n="域名或 IP">域名或 IP</label><input class="input mono" id="fDomain" placeholder="app.example.com / 192.168.1.10"><div class="help" data-i18n="支持域名、泛域名、localhost、IPv4、IPv6 及可选端口（如 192.168.1.10:8080、[::1]:8080）；禁止空格与引号。">支持域名、泛域名、localhost、IPv4、IPv6 及可选端口（如 192.168.1.10:8080、[::1]:8080）；禁止空格与引号。</div></div>
                     <div class="field"><label data-i18n="上游地址（可填多个）">上游地址（可填多个）</label><div class="chips-field" id="fUpstreams"></div><div class="help" data-i18n="支持 IP:端口 或 主机名:端口（如 127.0.0.1:8080、backend:9000、[::1]:8080），回车或逗号添加、可直接粘贴多个（最多 16 项）；粘贴 http(s):// 完整地址会自动去掉协议与末尾斜杠；纯静态或整站重定向站点可留空。">支持 IP:端口 或 主机名:端口（如 127.0.0.1:8080、backend:9000、[::1]:8080），回车或逗号添加、可直接粘贴多个（最多 16 项）；粘贴 http(s):// 完整地址会自动去掉协议与末尾斜杠；纯静态或整站重定向站点可留空。</div></div>
                   </div>
-                  <div class="field"><label for="fPolicy" data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="fPolicy" onchange="renderPolicyHelp()">
+                  <div class="field"><label for="fPolicy" data-i18n="负载均衡策略">负载均衡策略</label><select class="input" id="fPolicy" data-change="policy-help">
                     <option value="" data-i18n="default · Caddy 默认（随机）">default · Caddy 默认（随机）</option>
                     <option value="round_robin" data-i18n="round_robin · 轮询">round_robin · 轮询</option>
                     <option value="least_conn" data-i18n="least_conn · 最少连接">least_conn · 最少连接</option>
@@ -202,7 +202,7 @@
                     <div class="help" data-i18n="启用后 Caddy 自动为站点监听 HTTPS；域名需解析到本机且 80/443 可达。HSTS 会要求浏览器后续强制走 HTTPS，请确认证书可用后再开启。">启用后 Caddy 自动为站点监听 HTTPS；域名需解析到本机且 80/443 可达。HSTS 会要求浏览器后续强制走 HTTPS，请确认证书可用后再开启。</div>
                   </div>
                 </div>
-                <div class="form-actions"><button class="btn btn-primary btn-sm" id="saveSiteBtn" onclick="saveSite()" data-i18n="保存并生效">保存并生效</button><button class="btn btn-ghost btn-sm" onclick="closeSiteForm()" data-i18n="取消">取消</button></div>
+                <div class="form-actions"><button class="btn btn-primary btn-sm" id="saveSiteBtn" data-act="save-site" data-i18n="保存并生效">保存并生效</button><button class="btn btn-ghost btn-sm" data-act="close-site-form" data-i18n="取消">取消</button></div>
               </div>
               <aside class="site-preview-pane">
                 <div class="opt-top"><b data-i18n="将生成的配置">将生成的配置</b><span class="note" id="sitePreviewStatus"></span></div>
@@ -261,22 +261,22 @@
               <input class="input mono" id="logQuery" placeholder="搜索 host / 路径 / IP …" data-i18n-placeholder="搜索 host / 路径 / IP …">
               <select class="input short" id="logLimit"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option></select>
               <label class="chk"><input type="checkbox" id="logFollow"> <span data-i18n="跟随刷新">跟随刷新</span></label>
-              <button class="btn btn-ghost btn-sm" onclick="refreshAccessLogs()" data-i18n="刷新">刷新</button>
+              <button class="btn btn-ghost btn-sm" data-act="refresh-access-logs" data-i18n="刷新">刷新</button>
               <span class="spacer"></span>
-              <button class="btn btn-ghost btn-sm" onclick="exportLogs('access','ndjson')">NDJSON</button>
-              <button class="btn btn-ghost btn-sm" onclick="exportLogs('access','csv')">CSV</button>
-              <button class="btn btn-ghost btn-sm" onclick="exportLogs('access','txt')">TXT</button>
+              <button class="btn btn-ghost btn-sm" data-act="export-logs" data-log="access" data-fmt="ndjson">NDJSON</button>
+              <button class="btn btn-ghost btn-sm" data-act="export-logs" data-log="access" data-fmt="csv">CSV</button>
+              <button class="btn btn-ghost btn-sm" data-act="export-logs" data-log="access" data-fmt="txt">TXT</button>
             </div>
             <div class="console tall" id="accessConsole"></div>
             <div class="help mono" id="accessInfo">—</div>
           </div>
           <div class="card-body" id="logAuditPane" hidden>
             <div class="toolbar">
-              <button class="btn btn-ghost btn-sm" onclick="loadLogs()" data-i18n="刷新">刷新</button>
+              <button class="btn btn-ghost btn-sm" data-act="load-logs" data-i18n="刷新">刷新</button>
               <span class="spacer"></span>
-              <button class="btn btn-ghost btn-sm" onclick="exportLogs('audit','ndjson')">NDJSON</button>
-              <button class="btn btn-ghost btn-sm" onclick="exportLogs('audit','csv')">CSV</button>
-              <button class="btn btn-ghost btn-sm" onclick="exportLogs('audit','txt')">TXT</button>
+              <button class="btn btn-ghost btn-sm" data-act="export-logs" data-log="audit" data-fmt="ndjson">NDJSON</button>
+              <button class="btn btn-ghost btn-sm" data-act="export-logs" data-log="audit" data-fmt="csv">CSV</button>
+              <button class="btn btn-ghost btn-sm" data-act="export-logs" data-log="audit" data-fmt="txt">TXT</button>
             </div>
             <div class="console tall" id="auditConsole"></div>
             <div class="help" data-i18n="面板审计日志记录登录、站点保存、配置应用、快照与回滚等管理操作（data/ui-audit.jsonl）。">面板审计日志记录登录、站点保存、配置应用、快照与回滚等管理操作（data/ui-audit.jsonl）。</div>
@@ -289,7 +289,7 @@
         <div class="card">
           <div class="card-head">
             <div><div class="card-title" data-i18n="自动 HTTPS 证书">自动 HTTPS 证书</div><div class="card-desc" data-i18n="CertMagic 自动申请与续订，到期前 30 天自动续期">CertMagic 自动申请与续订，到期前 30 天自动续期</div></div>
-            <div style="display:flex;gap:8px;align-items:center"><span class="note" id="certUpdated"></span><button class="btn btn-ghost btn-sm" onclick="loadCerts()" data-i18n="刷新">刷新</button></div>
+            <div style="display:flex;gap:8px;align-items:center"><span class="note" id="certUpdated"></span><button class="btn btn-ghost btn-sm" data-act="load-certs" data-i18n="刷新">刷新</button></div>
           </div>
           <div class="card-body">
             <div class="info-row"><span class="note" data-i18n="Caddy 存储目录">Caddy 存储目录</span><span class="mono" id="certStorage">—</span></div>
@@ -312,7 +312,7 @@
         <div class="card">
           <div class="card-head">
             <div><div class="card-title" data-i18n="配置版本快照">配置版本快照</div><div class="card-desc" data-i18n="每次写入前自动备份，配错一键回滚">每次写入前自动备份，配错一键回滚</div></div>
-            <div style="display:flex;gap:8px"><input class="input mono short" id="snapNote" placeholder="快照说明（可选）" data-i18n-placeholder="快照说明（可选）"><button class="btn btn-primary btn-sm" onclick="createSnapshot()" data-i18n="创建快照">创建快照</button></div>
+            <div style="display:flex;gap:8px"><input class="input mono short" id="snapNote" placeholder="快照说明（可选）" data-i18n-placeholder="快照说明（可选）"><button class="btn btn-primary btn-sm" data-act="create-snapshot" data-i18n="创建快照">创建快照</button></div>
           </div>
           <table><thead><tr><th data-i18n="时间">时间</th><th data-i18n="变更说明">变更说明</th><th class="num" data-i18n="站点数">站点数</th><th data-i18n="来源">来源</th><th></th></tr></thead><tbody id="snapRows"></tbody></table>
           <div class="card-body"><div class="help" data-i18n="快照保存在 data/snapshots/，包含完整 Caddy 原生 JSON；回滚前还会自动再备份当前配置。">快照保存在 data/snapshots/，包含完整 Caddy 原生 JSON；回滚前还会自动再备份当前配置。</div></div>
@@ -334,12 +334,12 @@
         <!-- Tier 1 基础表单 -->
         <div class="tier" id="tier-basic">
           <div class="card">
-            <div class="card-head"><div class="card-title" data-i18n="基础字段（当前站点）">基础字段（当前站点）</div><div class="head-tools"><select class="input short" id="advBasicSite" onchange="loadBasicTier()"></select><button class="btn btn-primary btn-sm" id="advBasicSaveBtn" onclick="saveBasicTier()" data-i18n="保存并生效">保存并生效</button></div></div>
+            <div class="card-head"><div class="card-title" data-i18n="基础字段（当前站点）">基础字段（当前站点）</div><div class="head-tools"><select class="input short" id="advBasicSite" data-change="load-basic-tier"></select><button class="btn btn-primary btn-sm" id="advBasicSaveBtn" data-act="save-basic-tier" data-i18n="保存并生效">保存并生效</button></div></div>
             <div class="card-body">
               <div class="empty-state" id="advBasicEmpty" hidden>
                 <b data-i18n="还没有可配置的站点">还没有可配置的站点</b>
                 <span data-i18n="先到「站点与反代」新增一个站点，再回来配置高级选项。">先到「站点与反代」新增一个站点，再回来配置高级选项。</span>
-                <button class="btn btn-primary btn-sm" onclick="go('sites');openSiteForm()" data-i18n="去新增站点">去新增站点</button>
+                <button class="btn btn-primary btn-sm" data-act="go-add-site" data-i18n="去新增站点">去新增站点</button>
               </div>
               <div class="grid-2" id="advBasicBody">
                 <div>
@@ -391,12 +391,12 @@
         <!-- Tier 2 20 项高级选项 -->
         <div class="tier" id="tier-options" hidden>
           <div class="card">
-            <div class="card-head"><div><div class="card-title" data-i18n="20 项高级选项">20 项高级选项</div><div class="card-desc" data-i18n="来源于 Caddy 高频待补能力；每项都带参数说明与等效配置预览，保存时仍走 /adapt 预检 → /load 热加载">来源于 Caddy 高频待补能力；每项都带参数说明与等效配置预览，保存时仍走 /adapt 预检 → /load 热加载</div></div><div class="head-tools"><select class="input short" id="advOptSite" onchange="loadOptionsTier()"></select><button class="btn btn-primary btn-sm" id="advOptSaveBtn" onclick="saveOptionsTier()" data-i18n="保存并生效">保存并生效</button></div></div>
+            <div class="card-head"><div><div class="card-title" data-i18n="20 项高级选项">20 项高级选项</div><div class="card-desc" data-i18n="来源于 Caddy 高频待补能力；每项都带参数说明与等效配置预览，保存时仍走 /adapt 预检 → /load 热加载">来源于 Caddy 高频待补能力；每项都带参数说明与等效配置预览，保存时仍走 /adapt 预检 → /load 热加载</div></div><div class="head-tools"><select class="input short" id="advOptSite" data-change="load-options-tier"></select><button class="btn btn-primary btn-sm" id="advOptSaveBtn" data-act="save-options-tier" data-i18n="保存并生效">保存并生效</button></div></div>
             <div class="card-body">
               <div class="empty-state" id="advOptEmpty" hidden>
                 <b data-i18n="还没有可配置的站点">还没有可配置的站点</b>
                 <span data-i18n="先到「站点与反代」新增一个站点，再回来配置这 20 项高级选项。">先到「站点与反代」新增一个站点，再回来配置这 20 项高级选项。</span>
-                <button class="btn btn-primary btn-sm" onclick="go('sites');openSiteForm()" data-i18n="去新增站点">去新增站点</button>
+                <button class="btn btn-primary btn-sm" data-act="go-add-site" data-i18n="去新增站点">去新增站点</button>
               </div>
               <div id="advOptions"></div>
             </div>
@@ -413,9 +413,9 @@
             <div class="card-head">
               <div><div class="card-title" data-i18n="手写配置（Caddyfile / 原生 JSON）">手写配置（Caddyfile / 原生 JSON）</div><div class="card-desc" data-i18n="覆盖 Caddy 全部语法；保存前先静态检查与 /adapt 预检">覆盖 Caddy 全部语法；保存前先静态检查与 /adapt 预检</div></div>
               <div style="display:flex;gap:8px">
-                <button class="btn btn-ghost btn-sm" onclick="loadConfig()" data-i18n="重新读取">重新读取</button>
-                <button class="btn btn-ghost btn-sm" onclick="runCheck()" id="checkBtn" data-i18n="语法检查 / 预检">语法检查 / 预检</button>
-                <button class="btn btn-primary btn-sm" onclick="saveAdvanced()" data-i18n="保存并生效">保存并生效</button>
+                <button class="btn btn-ghost btn-sm" data-act="load-config" data-i18n="重新读取">重新读取</button>
+                <button class="btn btn-ghost btn-sm" data-act="run-check" id="checkBtn" data-i18n="语法检查 / 预检">语法检查 / 预检</button>
+                <button class="btn btn-primary btn-sm" data-act="save-advanced" data-i18n="保存并生效">保存并生效</button>
               </div>
             </div>
             <div class="card-body">
@@ -427,11 +427,11 @@
                 <span class="tag" id="checkStatus" data-i18n="尚未检查">尚未检查</span>
                 <span class="note" id="advFormat"></span>
                 <span class="spacer"></span>
-                <button class="btn btn-ghost btn-sm" onclick="toggleDict()" data-i18n="配置文档">配置文档</button>
+                <button class="btn btn-ghost btn-sm" data-act="toggle-dict" data-i18n="配置文档">配置文档</button>
               </div>
               <div class="issues" id="checkIssues"></div>
               <div class="dict-panel" id="dictPanel" hidden>
-                <input class="input" id="dictSearch" placeholder="搜索指令或用途，例如 health / 压缩 / 重定向" data-i18n-placeholder="搜索指令或用途，例如 health / 压缩 / 重定向" oninput="renderDict()">
+                <input class="input" id="dictSearch" placeholder="搜索指令或用途，例如 health / 压缩 / 重定向" data-i18n-placeholder="搜索指令或用途，例如 health / 压缩 / 重定向" data-input="render-dict">
                 <div id="dictGroups" class="dict-groups"></div>
               </div>
             </div>
@@ -447,7 +447,7 @@
             <div class="grid-2">
               <div>
                 <div class="field"><label data-i18n="Caddy 可执行文件路径">Caddy 可执行文件路径</label>
-                  <div style="display:flex;gap:8px"><input class="input mono" id="caddyPathInput" placeholder="./caddy.exe"><button class="btn btn-primary" onclick="saveCaddyPath()" data-i18n="应用路径">应用路径</button><button class="btn btn-ghost" onclick="detectVersion()" data-i18n="替换并检测">替换并检测</button></div>
+                  <div style="display:flex;gap:8px"><input class="input mono" id="caddyPathInput" placeholder="./caddy.exe"><button class="btn btn-primary" data-act="save-caddy-path" data-i18n="应用路径">应用路径</button><button class="btn btn-ghost" data-act="detect-version" data-i18n="替换并检测">替换并检测</button></div>
                   <div class="help" data-i18n="优先查找同目录文件。升级 Caddy 时直接替换这个文件，GUI 无需重新编译。">优先查找同目录文件。升级 Caddy 时直接替换这个文件，GUI 无需重新编译。</div>
                 </div>
                 <div class="kv-grid">
@@ -461,7 +461,7 @@
               </div>
               <div>
                 <div class="field"><label data-i18n="Caddy 存储目录（证书 / 状态，可选）">Caddy 存储目录（证书 / 状态，可选）</label>
-                  <div style="display:flex;gap:8px"><input class="input mono" id="stStorageDir" placeholder="留空自动探测" data-i18n-placeholder="留空自动探测"><button class="btn btn-ghost" onclick="saveStorageDir()" data-i18n="保存目录">保存目录</button></div>
+                  <div style="display:flex;gap:8px"><input class="input mono" id="stStorageDir" placeholder="留空自动探测" data-i18n-placeholder="留空自动探测"><button class="btn btn-ghost" data-act="save-storage-dir" data-i18n="保存目录">保存目录</button></div>
                   <div class="help" data-i18n="用于证书页读取 certificates/**/*.crt；留空时自动探测 Caddy 默认存储目录（Windows 为 %AppData%\Caddy）。">用于证书页读取 certificates/**/*.crt；留空时自动探测 Caddy 默认存储目录（Windows 为 %AppData%\Caddy）。</div>
                 </div>
                 <div class="note-bar" data-i18n="由面板启动 / 停止 Caddy：启动用 caddy run --resume（恢复上次 autosave 配置），停止走 POST /stop 优雅退出。">由面板启动 / 停止 Caddy：启动用 caddy run --resume（恢复上次 autosave 配置），停止走 POST /stop 优雅退出。</div>
@@ -474,9 +474,9 @@
           <div class="card">
             <div class="card-head"><div class="card-title" data-i18n="运行偏好">运行偏好</div></div>
             <div class="card-body">
-              <div class="switch-row"><div><b data-i18n="退出面板时保持 Caddy 运行">退出面板时保持 Caddy 运行</b><div class="help" data-i18n="关闭控制台窗口会最小化到系统托盘，Caddy 继续运行；通过托盘或「退出程序」真正退出面板时，关闭此项会同时停止由面板启动的 Caddy。">关闭控制台窗口会最小化到系统托盘，Caddy 继续运行；通过托盘或「退出程序」真正退出面板时，关闭此项会同时停止由面板启动的 Caddy。</div></div><label class="switch"><input type="checkbox" id="swKeepRunning" onchange="saveSettings()"><span class="slider"></span></label></div>
-              <div class="switch-row"><div><b data-i18n="写入前自动快照">写入前自动快照</b><div class="help" data-i18n="每次应用配置前自动保存当前 Caddy 配置，可在「配置快照」一键回滚。">每次应用配置前自动保存当前 Caddy 配置，可在「配置快照」一键回滚。</div></div><label class="switch"><input type="checkbox" id="swAutoSnapshot" onchange="saveSettings()"><span class="slider"></span></label></div>
-              <div class="switch-row"><div><b data-i18n="全局按域名指标（metrics per_host）">全局按域名指标（metrics per_host）</b><div class="help" data-i18n="开启后生成的 Caddyfile 顶部会加入 metrics { per_host }，/metrics 按 Host 拆分标签。">开启后生成的 Caddyfile 顶部会加入 metrics { per_host }，/metrics 按 Host 拆分标签。</div></div><label class="switch"><input type="checkbox" id="swPerHost" onchange="saveSettings()"><span class="slider"></span></label></div>
+              <div class="switch-row"><div><b data-i18n="退出面板时保持 Caddy 运行">退出面板时保持 Caddy 运行</b><div class="help" data-i18n="关闭控制台窗口会最小化到系统托盘，Caddy 继续运行；通过托盘或「退出程序」真正退出面板时，关闭此项会同时停止由面板启动的 Caddy。">关闭控制台窗口会最小化到系统托盘，Caddy 继续运行；通过托盘或「退出程序」真正退出面板时，关闭此项会同时停止由面板启动的 Caddy。</div></div><label class="switch"><input type="checkbox" id="swKeepRunning" data-change="save-settings"><span class="slider"></span></label></div>
+              <div class="switch-row"><div><b data-i18n="写入前自动快照">写入前自动快照</b><div class="help" data-i18n="每次应用配置前自动保存当前 Caddy 配置，可在「配置快照」一键回滚。">每次应用配置前自动保存当前 Caddy 配置，可在「配置快照」一键回滚。</div></div><label class="switch"><input type="checkbox" id="swAutoSnapshot" data-change="save-settings"><span class="slider"></span></label></div>
+              <div class="switch-row"><div><b data-i18n="全局按域名指标（metrics per_host）">全局按域名指标（metrics per_host）</b><div class="help" data-i18n="开启后生成的 Caddyfile 顶部会加入 metrics { per_host }，/metrics 按 Host 拆分标签。">开启后生成的 Caddyfile 顶部会加入 metrics { per_host }，/metrics 按 Host 拆分标签。</div></div><label class="switch"><input type="checkbox" id="swPerHost" data-change="save-settings"><span class="slider"></span></label></div>
               <div class="note-bar" data-i18n="已内置无控制台子进程封装：启动 Caddy、检测版本、哈希密码都不会弹出黑色控制台窗口。">已内置无控制台子进程封装：启动 Caddy、检测版本、哈希密码都不会弹出黑色控制台窗口。</div>
             </div>
           </div>
@@ -548,6 +548,20 @@
         </div>
       </section>
     </main>
+  </div>
+</div>
+<!-- 危险操作确认弹窗（替代浏览器原生 confirm，展示目标与影响范围） -->
+<div class="modal-mask" id="confirmMask" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmBody">
+    <div class="modal-icon" aria-hidden="true">!</div>
+    <div class="modal-main">
+      <div class="modal-title" id="confirmTitle"></div>
+      <div class="modal-body" id="confirmBody"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-sm" id="confirmCancel" type="button" data-i18n="取消">取消</button>
+      <button class="btn btn-danger btn-sm" id="confirmOk" type="button" data-i18n="确认">确认</button>
+    </div>
   </div>
 </div>
 <script src="/app.js"></script>

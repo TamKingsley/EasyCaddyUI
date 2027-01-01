@@ -2,7 +2,7 @@
   --primary:#0b6fb8;--primary-hover:#095d9b;--primary-soft:#eaf3fa;
   --green:#127a4a;--green-soft:#e8f5ee;--amber:#a55f08;--amber-soft:#fcf3e6;--red:#bf3a34;--red-soft:#fbeceb;
   --bg:#f3f5f8;--surface:#fff;--surface-2:#f7f9fb;--line:#e3e7ec;--line-strong:#cbd2dc;
-  --text:#111827;--text-2:#4b5565;--text-3:#7c8797;
+  --text:#111827;--text-2:#4b5565;--text-3:#667085;
   --radius:10px;--radius-sm:8px;--ctrl:32px;--ctrl-sm:28px;
   --shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.03);
   --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
@@ -74,9 +74,13 @@ body.dark.glass .donut::after{background:rgba(20,28,37,.88)}
 
 /* ===== 按钮 / 控件（统一高度 32 / 28、圆角 7） ===== */
 .btn{height:var(--ctrl);padding:0 12px;border-radius:7px;font-family:inherit;font-weight:600;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer;border:1px solid transparent;transition:background .12s,border-color .12s,color .12s}
-.btn:focus-visible,.bin-btn:focus-visible,.seg button:focus-visible,.nav-item:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(11,111,184,.18)}
+.btn:focus-visible,.bin-btn:focus-visible,.seg button:focus-visible,.nav-item:focus-visible,.btn-link:focus-visible,.chip-x:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(11,111,184,.22)}
 .btn-primary{background:var(--primary);color:#fff}
 .btn-primary:hover{background:var(--primary-hover)}
+.btn-danger{background:var(--red);color:#fff}
+.btn-danger:hover{filter:brightness(.94)}
+.btn:disabled,.btn.is-busy{opacity:.6;cursor:not-allowed}
+.btn.is-busy{cursor:progress}
 .btn-ghost{background:var(--surface);border-color:var(--line-strong);color:var(--text-2)}
 .btn-ghost:hover{background:var(--surface-2);border-color:var(--text-3);color:var(--text)}
 .btn-sm{height:var(--ctrl-sm);padding:0 10px;font-size:12px}
@@ -95,7 +99,7 @@ body.dark #darkBtn .ico-moon{display:none}
 .tag{display:inline-flex;align-items:center;font-size:10.5px;line-height:1.4;padding:2px 7px;border-radius:5px;background:var(--primary-soft);color:var(--primary);font-weight:600;white-space:nowrap}
 .tag-green{background:var(--green-soft);color:var(--green)}.tag-red{background:var(--red-soft);color:var(--red)}
 .tag-amber{background:var(--amber-soft);color:var(--amber)}.tag-gray{background:var(--surface-2);color:var(--text-2)}
-.btn-link{border:0;background:none;color:var(--primary);font-family:inherit;font-size:11.5px;font-weight:500;cursor:pointer;padding:2px 5px}
+.btn-link{border:0;background:none;color:var(--primary);font-family:inherit;font-size:11.5px;font-weight:500;cursor:pointer;padding:3px 6px;border-radius:4px}
 .btn-link:hover{text-decoration:underline}
 .btn-link.danger{color:var(--red)}
 
@@ -380,8 +384,19 @@ body.dark.glass .about-more{background:rgba(20,28,37,.35)}
 .toast{position:fixed;right:24px;bottom:24px;z-index:60;max-width:420px;padding:10px 14px;border-radius:8px;background:#18202a;color:#f4f6f9;font-size:12px;line-height:1.5;box-shadow:0 10px 30px rgba(16,24,40,.22)}
 .toast.err{background:var(--red);color:#fff}
 
-/* ===== 启动过渡与登录页 ===== */
-.boot{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--bg)}
+/* ===== 确认弹窗 ===== */
+.modal-mask{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:24px;background:rgba(15,23,32,.46);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.modal{width:min(480px,100%);display:flex;flex-wrap:wrap;gap:12px;padding:18px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:0 24px 60px rgba(16,40,70,.26)}
+.modal-icon{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--red-soft);color:var(--red);font-weight:700;font-size:14px}
+.modal-main{flex:1;min-width:0}
+.modal-title{font-size:14px;font-weight:650;line-height:1.35;margin-bottom:6px;color:var(--text)}
+.modal-body{display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.65;color:var(--text-2);word-break:break-word}
+.modal-kv{display:flex;align-items:baseline;gap:8px}
+.modal-kv span{flex:none;color:var(--text-3);font-size:11.5px}
+.modal-kv b{min-width:0;color:var(--text);font-weight:600;word-break:break-all}
+.modal-actions{flex:1 0 100%;display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+
+/* ===== 启动过渡与登录页 ===== */.boot{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--bg)}
 .boot[hidden]{display:none}
 .boot-logo{width:56px;height:56px;animation:bootPulse 1.4s ease-in-out infinite}
 .boot-logo svg{width:100%;height:100%;display:block;border-radius:14px}

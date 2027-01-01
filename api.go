@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -68,11 +69,21 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrf": s.app.publicCSRF})
 		return
 	}
+	key := clientKey(r)
+	if ok, wait := s.login.allow(key); !ok {
+		// 失败次数超限后先拦截，即使口令正确也要等封禁结束，避免继续被爆破。
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		s.app.store.AppendAudit("WARN", "login rate limited", map[string]any{"client": key})
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": fmt.Sprintf("登录失败次数过多，请 %d 秒后再试", wait)})
+		return
+	}
 	if !s.app.store.CheckPassword(body.Password) {
-		s.app.store.AppendAudit("WARN", "login failed", nil)
+		s.login.fail(key)
+		s.app.store.AppendAudit("WARN", "login failed", map[string]any{"client": key})
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "密码错误"})
 		return
 	}
+	s.login.reset(key)
 	sess := s.app.store.NewSession()
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
@@ -80,6 +91,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   isHTTPSRequest(r),
 		MaxAge:   43200,
 	})
 	s.app.store.AppendAudit("INFO", "login succeeded", nil)
@@ -90,7 +102,15 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookieName); err == nil {
 		s.app.store.DeleteSession(c.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   isHTTPSRequest(r),
+	})
 	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
 }
 
@@ -357,6 +377,9 @@ func normalizeSite(site *Site) {
 // prepareSite 校验站点并在需要时调用 caddy hash-password 将明文密码转为 bcrypt 哈希。
 func (s *Server) prepareSite(site *Site) error {
 	normalizeSite(site)
+	if err := s.validateStaticRoot(*site); err != nil {
+		return err
+	}
 	if site.BasicAuthPass != "" {
 		if site.BasicAuthUser == "" {
 			return errors.New("基础认证需要填写用户名")
@@ -486,6 +509,10 @@ func (s *Server) handlePreviewSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	normalizeSite(&site)
+	if err := s.validateStaticRoot(site); err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
 	if site.BasicAuthPass != "" {
 		// 预览时不启动 hash-password 子进程，用占位 bcrypt 哈希做语法预检
 		site.BasicAuthHash = "$2a$14$" + strings.Repeat("a", 53)

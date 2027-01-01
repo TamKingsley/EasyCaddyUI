@@ -255,7 +255,11 @@ const EN = {
   "HTTPS / TLS 策略": "HTTPS / TLS policy",
   "站点级 HTTPS 证书方式、最低 TLS 版本与 HSTS；IP / 内网站点可选内部自签。": "Site-level certificate mode, minimum TLS version and HSTS; internal CA is available for IP / LAN sites.",
   "旧域名跳转、CORS 等响应头设置": "Redirect old domains, set CORS and other response headers",
-  "证书文件": "Certificate file", "私钥文件": "Private key file"
+  "证书文件": "Certificate file", "私钥文件": "Private key file",
+  "确认": "Confirm", "请确认": "Please confirm", "删除站点": "Delete site", "已删除": "Deleted", "回滚快照": "Restore snapshot",
+  "请填写域名": "Domain is required",
+  "将从 Caddy 配置中移除该站点并立即热加载生效；写配置前会自动保存快照，可在「配置快照」回滚。": "This site will be removed from the Caddy config and hot-reloaded immediately. A snapshot is saved before writing, so you can roll back from Snapshots.",
+  "确认恢复此快照？回滚前会自动备份当前配置，回滚后立即热加载生效。": "Restore this snapshot? The current config is backed up first and hot-reloaded immediately after restoring."
 };
 
 const EN_HTML = {
@@ -439,10 +443,13 @@ async function logout() {
 }
 async function quitApp() {
   const keep = !!(settings && settings.keep_running_on_exit);
-  const ask = keep
-    ? '确认退出 EasyCaddyUI？（Caddy 将继续运行）'
-    : '确认退出 EasyCaddyUI？将同时停止由面板启动的 Caddy。';
-  if (!confirm(t(ask))) return;
+  const ok = await confirmDialog({
+    title: t('退出程序'),
+    lines: [keep ? t('确认退出 EasyCaddyUI？（Caddy 将继续运行）') : t('确认退出 EasyCaddyUI？将同时停止由面板启动的 Caddy。')],
+    okText: t('退出程序'),
+    danger: true
+  });
+  if (!ok) return;
   try { await api('/api/app/quit', 'POST', {}) } catch (e) { }
   toast(t('已退出，可关闭此窗口'));
   setTimeout(() => { try { window.close() } catch (e) { } }, 350);
@@ -886,7 +893,7 @@ function renderSites() {
       <td class="mono">${esc(s.sticky_cookie ? 'cookie:' + s.sticky_cookie : (s.lb_policy || 'default'))}</td>
       <td>${advHtml}</td>
       <td><span class="tag ${s.https ? 'tag-green' : ''}">${s.https ? 'HTTPS' : 'HTTP'}</span></td>
-      <td style="text-align:right;white-space:nowrap"><button class="btn-link" onclick="editSite('${encodeURIComponent(s.domain)}')">${t('编辑')}</button><button class="btn-link danger" onclick="deleteSite('${encodeURIComponent(s.domain)}')">${t('删除')}</button></td></tr>`;
+      <td style="text-align:right;white-space:nowrap"><button class="btn-link" data-act="edit-site" data-domain="${esc(s.domain)}">${t('编辑')}</button><button class="btn-link danger" data-act="delete-site" data-domain="${esc(s.domain)}">${t('删除')}</button></td></tr>`;
   }).join('') : `<tr><td colspan="6"><div class="empty-state"><b>${t('还没有站点')}</b><span>${t('点击右上角「新增站点」添加第一个反向代理或静态站点。')}</span></div></td></tr>`;
   populateSiteSelects();
   renderOverviewSites();
@@ -1127,8 +1134,8 @@ function previewSite() {
   }, 260);
 }
 async function refreshSites() { try { sites = await api('/api/sites'); renderSites() } catch (e) { } }
-function editSite(enc) {
-  const d = decodeURIComponent(enc);
+function editSite(domain) {
+  const d = String(domain || '').trim();
   const s = sites.find(x => x.domain.toLowerCase() === d.toLowerCase());
   if (!s) return;
   go('sites');
@@ -1137,21 +1144,37 @@ function editSite(enc) {
 async function saveSite() {
   if (!checkChipFields(['fUpstreams', 'fIPAllow', 'fIPDeny'])) return;
   const s = formSite();
-  if (!s.domain) { toast(lang === 'en' ? 'Domain required' : '请填写域名', true); return }
+  if (!s.domain) { toast(t('请填写域名'), true); document.getElementById('fDomain')?.focus(); return }
   if (editingSite && editingSite.domain && editingSite.domain.toLowerCase() !== s.domain.toLowerCase()) {
     s.original_domain = editingSite.domain;
   }
-  try {
-    const r = await api('/api/sites', 'POST', s);
-    sites = r.sites || sites;
-    closeSiteForm(); renderSites(); refreshStatus(); refreshHealth(); refreshOverviewStats();
-    toast(t('保存并生效') + ' ✓');
-  } catch (e) { toast(fmtErr(e), true) }
+  return withBusy(document.getElementById('saveSiteBtn'), async () => {
+    try {
+      const r = await api('/api/sites', 'POST', s);
+      sites = r.sites || sites;
+      closeSiteForm(); renderSites(); refreshStatus(); refreshHealth(); refreshOverviewStats();
+      toast(t('保存并生效') + ' ✓');
+    } catch (e) { toast(fmtErr(e), true) }
+  });
 }
-async function deleteSite(enc) {
-  if (!confirm(t('确认删除该站点？'))) return;
-  try { const r = await api('/api/sites/' + enc, 'DELETE'); sites = r.sites || sites; renderSites(); refreshStatus(); refreshHealth(); refreshOverviewStats() }
-  catch (e) { toast(fmtErr(e), true) }
+async function deleteSite(domain) {
+  const d = String(domain || '').trim();
+  if (!d) return;
+  const ok = await confirmDialog({
+    title: t('删除站点'),
+    lines: [
+      { label: t('域名'), value: d },
+      t('将从 Caddy 配置中移除该站点并立即热加载生效；写配置前会自动保存快照，可在「配置快照」回滚。')
+    ],
+    okText: t('删除站点'),
+    danger: true
+  });
+  if (!ok) return;
+  try {
+    const r = await api('/api/sites/' + encodeURIComponent(d), 'DELETE');
+    sites = r.sites || sites; renderSites(); refreshStatus(); refreshHealth(); refreshOverviewStats();
+    toast(t('已删除') + ' ✓');
+  } catch (e) { toast(fmtErr(e), true) }
 }
 
 /* ================= Charts ================= */
@@ -1394,7 +1417,7 @@ function renderCerts() {
       <td>${esc(c.issuer)}</td><td class="mono">${esc(c.not_before)}</td><td class="mono">${esc(c.not_after)}</td>
       <td><span class="tag ${cls}">${esc(left)}</span></td>
       <td><span class="tag ${c.auto_renew && !c.expired ? 'tag-green' : 'tag-red'}">${t(c.auto_renew && !c.expired ? '已开启' : '关闭')}</span></td>
-      <td style="text-align:right"><button class="btn-link" onclick="exportCert('${esc(c.primary)}')">${t('导出 PEM')}</button></td></tr>`;
+      <td style="text-align:right"><button class="btn-link" data-act="export-cert" data-domain="${esc(c.primary)}">${t('导出 PEM')}</button></td></tr>`;
   }).join('') : `<tr><td colspan="7" style="color:var(--text-3)">${t('暂无证书')}</td></tr>`;
   const wrap = document.getElementById('certMissingWrap');
   const miss = d.missing || [];
@@ -1412,15 +1435,17 @@ function snapSourceText(s) {
 async function loadSnapshots() {
   try {
     const list = await api('/api/snapshots');
+    snapshotsCache = list || [];
     document.getElementById('navSnaps').textContent = list.length;
     const body = document.getElementById('snapRows');
     body.innerHTML = list.length ? list.map(s => `<tr>
       <td class="mono">${esc(fmtTime(s.created_at))}</td><td>${esc(s.note || '—')}</td>
       <td class="num mono">${s.site_count || 0}</td><td><span class="tag tag-gray">${esc(snapSourceText(s.source))}</span></td>
-      <td style="text-align:right"><button class="btn-link" onclick="restoreSnap('${encodeURIComponent(s.id)}')">${t('回滚')}</button></td></tr>`).join('')
+      <td style="text-align:right"><button class="btn-link" data-act="restore-snap" data-snap="${esc(s.id)}">${t('回滚')}</button></td></tr>`).join('')
       : `<tr><td colspan="5" style="color:var(--text-3)">${t('暂无数据')}</td></tr>`;
   } catch (e) { }
 }
+let snapshotsCache = [];
 function renderSnapshots() { if (activePage === 'snapshots') loadSnapshots(); }
 async function createSnapshot() {
   const note = document.getElementById('snapNote').value.trim();
@@ -1430,10 +1455,23 @@ async function createSnapshot() {
     await loadSnapshots(); loadLogs(); toast(t('已创建快照') + ' ✓');
   } catch (e) { toast(fmtErr(e), true) }
 }
-async function restoreSnap(enc) {
-  if (!confirm(lang === 'en' ? 'Restore this snapshot? Current config is backed up first.' : '确认恢复此快照？将先自动备份当前配置。')) return;
+async function restoreSnap(id) {
+  const sid = String(id || '');
+  const info = (snapshotsCache || []).find(x => x.id === sid);
+  const ok = await confirmDialog({
+    title: t('回滚快照'),
+    lines: [
+      { label: t('时间'), value: info ? fmtTime(info.created_at) : sid },
+      { label: t('变更说明'), value: info && info.note ? info.note : '—' },
+      { label: t('站点数'), value: String(info && info.site_count ? info.site_count : 0) },
+      t('确认恢复此快照？回滚前会自动备份当前配置，回滚后立即热加载生效。')
+    ],
+    okText: t('回滚'),
+    danger: true
+  });
+  if (!ok) return;
   try {
-    await api('/api/snapshots/' + enc + '/restore', 'POST', {});
+    await api('/api/snapshots/' + encodeURIComponent(sid) + '/restore', 'POST', {});
     await refreshSites(); refreshStatus(); refreshHealth(); loadSnapshots(); loadLogs(); toast(t('已回滚') + ' ✓');
   } catch (e) { toast(fmtErr(e), true) }
 }
@@ -1582,14 +1620,16 @@ function previewBasicTier() {
 });
 async function saveBasicTier() {
   if (!checkChipFields(['abUpstreams', 'abIPAllow', 'abIPDeny'])) return;
-  try {
-    const payload = basicTierObject();
-    await api('/api/sites', 'POST', payload);
-    advBasicObj = null; await refreshSites(); refreshStatus(); refreshHealth();
-    const sel = document.getElementById('advBasicSite');
-    if (sel && payload.domain) sel.value = payload.domain;
-    loadBasicTier(); toast(t('保存并生效') + ' ✓');
-  } catch (e) { toast(fmtErr(e), true) }
+  return withBusy(document.getElementById('advBasicSaveBtn'), async () => {
+    try {
+      const payload = basicTierObject();
+      await api('/api/sites', 'POST', payload);
+      advBasicObj = null; await refreshSites(); refreshStatus(); refreshHealth();
+      const sel = document.getElementById('advBasicSite');
+      if (sel && payload.domain) sel.value = payload.domain;
+      loadBasicTier(); toast(t('保存并生效') + ' ✓');
+    } catch (e) { toast(fmtErr(e), true) }
+  });
 }
 /* --- Tier 2: 18 options --- */
 const ADV_GROUPS = [
@@ -1794,11 +1834,13 @@ function previewOptionsTier() {
 }
 async function saveOptionsTier() {
   if (!advOptObj) return;
-  try {
-    const payload = clone(advOptObj);
-    await api('/api/sites', 'POST', payload);
-    advOptObj = null; await refreshSites(); refreshStatus(); refreshHealth(); loadOptionsTier(); toast(t('保存并生效') + ' ✓');
-  } catch (e) { toast(fmtErr(e), true) }
+  return withBusy(document.getElementById('advOptSaveBtn'), async () => {
+    try {
+      const payload = clone(advOptObj);
+      await api('/api/sites', 'POST', payload);
+      advOptObj = null; await refreshSites(); refreshStatus(); refreshHealth(); loadOptionsTier(); toast(t('保存并生效') + ' ✓');
+    } catch (e) { toast(fmtErr(e), true) }
+  });
 }
 /* --- Tier 3: raw source --- */
 const advEditor = document.getElementById('advEditor');
@@ -1853,12 +1895,22 @@ async function saveAdvanced() {
   const content = document.getElementById('advEditor').value;
   const tval = content.trim();
   const clearsAll = isCommentOnlyCaddyfile(content) || tval === '{}' || tval === '{\n}' || /^\{\s*"apps"\s*:\s*\{\s*\}\s*\}$/.test(tval);
-  if (clearsAll && !confirm(t('当前内容为空或仅有注释，保存将清空所有站点，确认继续？'))) return;
-  try {
-    // 不主动指定 format，由后端按内容判断是 JSON 还是 Caddyfile（避免带全局选项块的 Caddyfile 被误判成 JSON）
-    await api('/api/config', 'POST', { content });
-    await refreshSites(); refreshStatus(); refreshHealth(); await loadConfig(); toast(t('保存并生效') + ' ✓');
-  } catch (e) { toast(fmtErr(e), true) }
+  if (clearsAll) {
+    const ok = await confirmDialog({
+      title: t('保存并生效'),
+      lines: [t('当前内容为空或仅有注释，保存将清空所有站点，确认继续？')],
+      okText: t('保存并生效'),
+      danger: true
+    });
+    if (!ok) return;
+  }
+  return withBusy(document.querySelector('[data-act="save-advanced"]'), async () => {
+    try {
+      // 不主动指定 format，由后端按内容判断是 JSON 还是 Caddyfile（避免带全局选项块的 Caddyfile 被误判成 JSON）
+      await api('/api/config', 'POST', { content });
+      await refreshSites(); refreshStatus(); refreshHealth(); await loadConfig(); toast(t('保存并生效') + ' ✓');
+    } catch (e) { toast(fmtErr(e), true) }
+  });
 }
 
 /* ================= Settings ================= */
@@ -1904,6 +1956,132 @@ async function saveStorageDir() {
     toast(t('已保存') + ' ✓'); loadSettingsPage(); if (activePage === 'certs') loadCerts();
   } catch (e) { toast(fmtErr(e), true) }
 }
+
+/* ================= 确认弹窗 / 提交态 / 事件委托 ================= */
+// 统一确认弹窗：用 DOM 文本节点渲染，目标域名、快照时间等不会被当成 HTML 解析。
+let confirmResolve = null;
+function confirmDialog(opts) {
+  opts = opts || {};
+  const mask = document.getElementById('confirmMask');
+  if (!mask) return Promise.resolve(false);
+  return new Promise(resolve => {
+    confirmResolve = resolve;
+    const titleEl = document.getElementById('confirmTitle');
+    const bodyEl = document.getElementById('confirmBody');
+    const okBtn = document.getElementById('confirmOk');
+    const cancelBtn = document.getElementById('confirmCancel');
+    titleEl.textContent = opts.title || t('请确认');
+    bodyEl.textContent = '';
+    (opts.lines || (opts.body ? [opts.body] : [])).forEach(line => {
+      if (line && typeof line === 'object') {
+        const row = document.createElement('div'); row.className = 'modal-kv';
+        const k = document.createElement('span'); k.textContent = line.label || '';
+        const v = document.createElement('b'); v.className = 'mono'; v.textContent = line.value || '—';
+        row.appendChild(k); row.appendChild(v); bodyEl.appendChild(row);
+      } else {
+        const p = document.createElement('div'); p.textContent = String(line || ''); bodyEl.appendChild(p);
+      }
+    });
+    okBtn.textContent = opts.okText || t('确认');
+    okBtn.className = 'btn btn-sm ' + (opts.danger === false ? 'btn-primary' : 'btn-danger');
+    const prevFocus = document.activeElement;
+    const finish = val => {
+      mask.hidden = true;
+      document.removeEventListener('keydown', onKey, true);
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      mask.removeEventListener('mousedown', onMask);
+      confirmResolve = null;
+      if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) { } }
+      resolve(val);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onMask = e => { if (e.target === mask) finish(false); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(false); } else if (e.key === 'Tab') {
+      const first = cancelBtn, last = okBtn;
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    } };
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+    mask.addEventListener('mousedown', onMask);
+    document.addEventListener('keydown', onKey, true);
+    mask.hidden = false;
+    setTimeout(() => { (opts.danger === false ? okBtn : cancelBtn).focus(); }, 20);
+  });
+}
+// 避免双击重复提交：请求进行中禁用按钮并标记 busy。
+async function withBusy(btn, fn) {
+  if (btn && btn.dataset.busy === '1') return;
+  if (btn) { btn.dataset.busy = '1'; btn.disabled = true; btn.classList.add('is-busy'); }
+  try { return await fn(); }
+  finally {
+    if (btn) { btn.dataset.busy = ''; btn.disabled = false; btn.classList.remove('is-busy'); }
+  }
+}
+// CSP 禁止内联事件后，所有交互统一通过 data-act / data-change / data-input 委托分发。
+const CLICK_ACTIONS = {
+  'go': el => go(el.dataset.arg || 'overview'),
+  'go-add-site': () => { go('sites'); openSiteForm(); },
+  'detect-version': () => detectVersion(),
+  'lang': el => setLang(el.dataset.arg === 'en' ? 'en' : 'zh'),
+  'toggle-dark': () => toggleDark(),
+  'toggle-glass': () => toggleGlass(),
+  'toggle-caddy': () => toggleCaddy(),
+  'logout': () => logout(),
+  'quit-app': () => quitApp(),
+  'open-site-form': () => openSiteForm(),
+  'save-site': () => saveSite(),
+  'close-site-form': () => closeSiteForm(),
+  'refresh-access-logs': () => refreshAccessLogs(),
+  'load-logs': () => loadLogs(),
+  'load-certs': () => loadCerts(),
+  'create-snapshot': () => createSnapshot(),
+  'save-basic-tier': () => saveBasicTier(),
+  'save-options-tier': () => saveOptionsTier(),
+  'load-config': () => loadConfig(),
+  'run-check': () => runCheck(),
+  'save-advanced': () => saveAdvanced(),
+  'toggle-dict': () => toggleDict(),
+  'save-caddy-path': () => saveCaddyPath(),
+  'save-storage-dir': () => saveStorageDir(),
+  'edit-site': el => editSite(el.dataset.domain || ''),
+  'delete-site': el => deleteSite(el.dataset.domain || ''),
+  'export-cert': el => exportCert(el.dataset.domain || ''),
+  'restore-snap': el => restoreSnap(el.dataset.snap || ''),
+  'export-logs': el => exportLogs(el.dataset.log || 'audit', el.dataset.fmt || 'ndjson')
+};
+const CHANGE_ACTIONS = {
+  'policy-help': () => renderPolicyHelp(),
+  'load-basic-tier': () => loadBasicTier(),
+  'load-options-tier': () => loadOptionsTier(),
+  'save-settings': () => saveSettings()
+};
+const INPUT_ACTIONS = {
+  'render-dict': () => renderDict(),
+  'save-settings': () => saveSettings()
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el || el.disabled) return;
+  const fn = CLICK_ACTIONS[el.dataset.act];
+  if (!fn) return;
+  e.preventDefault();
+  fn(el);
+});
+document.addEventListener('change', e => {
+  const el = e.target.closest ? e.target.closest('[data-change]') : null;
+  if (!el) return;
+  const fn = CHANGE_ACTIONS[el.dataset.change];
+  if (fn) fn(el);
+});
+document.addEventListener('input', e => {
+  const el = e.target.closest ? e.target.closest('[data-input]') : null;
+  if (!el) return;
+  const fn = INPUT_ACTIONS[el.dataset.input];
+  if (fn) fn(el);
+});
 
 /* ================= Init ================= */
 async function refreshAll() {
