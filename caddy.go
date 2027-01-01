@@ -524,28 +524,28 @@ func (m *CaddyManager) ManagedRunning() bool {
 }
 
 // Stop 优先走 POST /stop 优雅退出，不直接杀进程；失败时兜底结束子进程。
+// 只要托管子进程已确认退出（包括强杀兜底成功），就视为停止成功并返回 nil。
 func (m *CaddyManager) Stop() error {
-	if !m.admin.Reachable() {
-		m.mu.Lock()
-		cmd := m.cmd
-		m.mu.Unlock()
-		if cmd == nil || cmd.ProcessState != nil {
-			return errors.New("Caddy 未在运行")
-		}
-	}
-	err := m.admin.Stop()
 	m.mu.Lock()
 	cmd := m.cmd
 	done := m.waitDone
 	m.mu.Unlock()
+	reachable := m.admin.Reachable()
+	if !reachable && (cmd == nil || cmd.ProcessState != nil) {
+		return errors.New("Caddy 未在运行")
+	}
+	err := m.admin.Stop()
+	managedExited := false
 	if done != nil {
 		select {
 		case <-done:
+			managedExited = true
 		case <-time.After(5 * time.Second):
 			if cmd != nil && cmd.Process != nil {
 				_ = cmd.Process.Kill()
 				select {
 				case <-done:
+					managedExited = true
 				case <-time.After(2 * time.Second):
 				}
 			}
@@ -553,6 +553,11 @@ func (m *CaddyManager) Stop() error {
 	}
 	if err == nil {
 		m.store.AppendAudit("INFO", "caddy stopped", map[string]string{"via": "POST /stop"})
+		return nil
+	}
+	if managedExited {
+		m.store.AppendAudit("INFO", "caddy stopped", map[string]string{"via": "kill"})
+		return nil
 	}
 	return err
 }
@@ -1137,6 +1142,15 @@ func SitesFromConfig(raw json.RawMessage) ([]Site, error) {
 			out[i].Metrics = true
 		}
 	}
+	// 多个 server（HTTP/HTTPS 混用或不同端口）来自 Go map 遍历，顺序不固定；
+	// 统一按域名排序，保证刷新/写回镜像的顺序稳定。
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := strings.ToLower(out[i].Domain), strings.ToLower(out[j].Domain)
+		if a != b {
+			return a < b
+		}
+		return out[i].HTTPS && !out[j].HTTPS
+	})
 	return out, nil
 }
 
